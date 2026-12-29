@@ -1,0 +1,40 @@
+# Local Android SDK / JDK installs
+_tools/
+local.properties
+
+# Gradle / Android build outputs
+android-app/.gradle/
+android-app/build/
+android-app/app/build/
+android-app/*.iml
+android-app/local.properties
+.gradle/
+**/build/
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# IDE
+.idea/
+*.iml
+.vscode/
+*.swp
+
+# Node (if any)
+node_modules/
+npm-debug.log*
+package-lock.json
+
+# Emulator / research scratch
+_research/
+preview/*.raw
+*.log
+.DS_Store
+
+# Copied web package extras not needed in repo root www tests
+www/node_modules/
+www/preview/
+www/tests/

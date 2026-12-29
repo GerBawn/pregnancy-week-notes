@@ -1,0 +1,12 @@
+{
+  "name": "pregnancy-app",
+  "private": true,
+  "version": "0.1.0",
+  "description": "孕周手记第一期",
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 8787",
+    "test": "node --test tests/gestation.test.mjs tests/reminders.test.mjs tests/weeks.test.mjs",
+    "test:e2e": "node tests/e2e.mjs"
+  }
+}

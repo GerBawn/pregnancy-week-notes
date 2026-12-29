@@ -1,0 +1,15 @@
+{
+  "appId": "io.github.gerbawn.pregnancyweeknotes",
+  "appName": "孕周手记",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_icon_config_sample",
+      "iconColor": "#7BA3C9",
+      "sound": "default"
+    }
+  }
+}

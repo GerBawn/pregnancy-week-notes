@@ -1,0 +1,19 @@
+{
+  "name": "pregnancy-week-notes",
+  "version": "1.0.0",
+  "description": "孕周手记 Android",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "echo static www",
+    "cap": "cap"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/core": "^6.2.0",
+    "@capacitor/local-notifications": "^6.1.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.0"
+  }
+}

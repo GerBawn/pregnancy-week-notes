@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.PregnancyWeekNotes" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#7BA3C9</item>
+        <item name="colorPrimaryVariant">#FCE4D6</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="android:statusBarColor">#FCE4D6</item>
+        <item name="android:navigationBarColor">#F7F1EC</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">#F7F1EC</item>
+    </style>
+</resources>

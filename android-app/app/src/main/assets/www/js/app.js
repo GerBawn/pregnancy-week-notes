@@ -1,0 +1,1012 @@
+import { ICONS } from "./icons.js";
+import {
+  computeGestation,
+  weekDateRange,
+  formatCNDate,
+  formatCNRange,
+  formatCNMonthDay,
+  formatWeekdayCN,
+  formatYMD,
+  eddFromLmp,
+  lmpFromEdd,
+} from "./gestation.js";
+import { getWeekContent, URGENT_ITEMS, SOURCE_LINKS } from "./data.js";
+import { loadState, saveState, defaultReminders, uid } from "./storage.js";
+import {
+  notificationSupported,
+  ensurePermission,
+  showLocalNotification,
+  buildDueReminders,
+  scheduleNativeReminders,
+  loadFired,
+  markFired,
+} from "./reminders.js";
+
+const app = document.getElementById("app");
+
+const state = {
+  setup: null,
+  appointments: [],
+  reminders: defaultReminders(),
+  route: { name: "home", params: {} },
+  setupMode: "lmp",
+  setupLmp: "",
+  setupEdd: "",
+  toast: null,
+  editingId: null,
+  form: { date: "", time: "10:00", note: "" },
+  confirmDelete: false,
+};
+
+function hydrate() {
+  const saved = loadState();
+  if (saved) {
+    state.setup = saved.setup;
+    state.appointments = saved.appointments;
+    state.reminders = saved.reminders;
+    if (saved.setup) {
+      state.setupMode = saved.setup.mode || "lmp";
+      state.setupLmp = saved.setup.lmp || "";
+      state.setupEdd = saved.setup.edd || "";
+    }
+  }
+}
+
+function persist() {
+  saveState({
+    setup: state.setup,
+    appointments: state.appointments,
+    reminders: state.reminders,
+  });
+  try {
+    scheduleNativeReminders({
+      setup: state.setup,
+      appointments: state.appointments,
+      reminders: state.reminders,
+      gestation: gestation(),
+    });
+  } catch (_) {}
+}
+
+function today() {
+  return new Date();
+}
+
+function gestation(todayDate = today()) {
+  if (!state.setup) return null;
+  return computeGestation({
+    lmp: state.setup.lmp,
+    edd: state.setup.edd,
+    today: todayDate,
+  });
+}
+
+function navigate(name, params = {}) {
+  state.route = { name, params };
+  state.confirmDelete = false;
+  render();
+  app.querySelector(".content")?.scrollTo(0, 0);
+}
+
+function escapeHtml(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function navBar(active) {
+  return `<nav class="nav">
+    <button type="button" class="navitem ${active === "home" ? "on" : ""}" data-go="home">
+      <span class="navind">${ICONS.navHome}</span><span>本周</span>
+    </button>
+    <button type="button" class="navitem ${active === "appointments" ? "on" : ""}" data-go="appointments">
+      <span class="navind">${ICONS.navAppt}</span><span>产检</span>
+    </button>
+    <button type="button" class="navitem ${active === "reminders" ? "on" : ""}" data-go="reminders">
+      <span class="navind">${ICONS.navRemind}</span><span>提醒</span>
+    </button>
+  </nav>`;
+}
+
+function topBack(go, close = false) {
+  return `<header class="topbar">
+    <button type="button" class="iconbtn ${close ? "close" : ""}" data-go="${escapeHtml(go)}">${close ? ICONS.close : ICONS.back}</button>
+  </header>`;
+}
+
+function nextAppointment(now = today()) {
+  const list = [...state.appointments].sort((a, b) =>
+    (a.date + "T" + (a.time || "00:00")).localeCompare(b.date + "T" + (b.time || "00:00"))
+  );
+  const nowMs = now.getTime();
+  return list.find((a) => {
+    const [y, m, d] = a.date.split("-").map(Number);
+    const [hh, mm] = (a.time || "23:59").split(":").map(Number);
+    return new Date(y, m - 1, d, hh, mm).getTime() >= nowMs;
+  });
+}
+
+function splitAppointments(now = today()) {
+  const upcoming = [];
+  const past = [];
+  const nowMs = now.getTime();
+  for (const a of state.appointments) {
+    const [y, m, d] = a.date.split("-").map(Number);
+    const [hh, mm] = (a.time || "00:00").split(":").map(Number);
+    const t = new Date(y, m - 1, d, hh, mm).getTime();
+    if (t >= nowMs) upcoming.push(a);
+    else past.push(a);
+  }
+  upcoming.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  past.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+  return { upcoming, past };
+}
+
+function todoIcon(kind) {
+  return kind === "clip" ? ICONS.ticonClip : ICONS.ticonCheck;
+}
+
+
+const CALENDAR_ICON = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>`;
+const CLOCK_ICON = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>`;
+
+function cnDateLabel(ymd) {
+  if (!ymd) return "请选择日期";
+  const [y, m, d] = ymd.split("-").map(Number);
+  if (!y || !m || !d) return "请选择日期";
+  return formatCNDate(new Date(y, m - 1, d));
+}
+
+function time24(value) {
+  const m = String(value || "").match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return "";
+  return String(m[1]).padStart(2, "0") + ":" + m[2];
+}
+
+function dateField(name, value) {
+  const empty = !value;
+  return `<span class="fv picker ${empty ? "ph" : ""}">
+    <span class="picktext">${escapeHtml(cnDateLabel(value))}</span>
+    ${CALENDAR_ICON}
+    <input type="date" name="${name}" value="${escapeHtml(value || "")}" aria-label="选择日期" />
+  </span>`;
+}
+
+function timeField(name, value) {
+  return `<span class="fv picker">
+    <span class="picktext">${escapeHtml(time24(value))}</span>
+    ${CLOCK_ICON}
+    <input type="time" name="${name}" value="${escapeHtml(value || "")}" aria-label="选择时间" />
+  </span>`;
+}
+
+function timeChip(name, value) {
+  return `<span class="timechip timefield">
+    <span class="picktext">${escapeHtml(time24(value))}</span>
+    <input type="time" name="${name}" value="${escapeHtml(value || "")}" aria-label="修改提醒时间" />
+  </span>`;
+}
+
+function sourceLinks(item) {
+  const keys = item.sources && item.sources.length ? item.sources : [item.source];
+  return keys.map((k) => sourceLink(k)).join("");
+}
+
+function renderTodoList(todos, sourceRoute) {
+  if (!todos || !todos.length) {
+    return `<p class="empty">暂无该周说明</p>`;
+  }
+  return `<ul class="tl">${todos
+    .map(
+      (t) => `<li><a href="#" data-go="${sourceRoute}">
+      ${todoIcon(t.icon)}${""}
+      <span class="ttext">${escapeHtml(t.title)}</span>
+      ${ICONS.chevRight}
+    </a></li>`
+    )
+    .join("")}</ul>`;
+}
+
+function renderHome() {
+  const g = gestation();
+  const week = g.weeks;
+  const content = getWeekContent(week);
+  const next = nextAppointment();
+  let nextCard = "";
+  if (next) {
+    const [y, m, d] = next.date.split("-").map(Number);
+    const dt = new Date(y, m - 1, d);
+    nextCard = `<a class="card" href="#" data-go="edit-appointment" data-id="${escapeHtml(next.id)}">
+      <div class="ch">
+        <span class="cl c-appt">${ICONS.appt}下一次产检</span>
+        <span class="cr">${formatCNDate(dt, { withYear: false })}${ICONS.chevRight}</span>
+      </div>
+      <div class="ap-main"><span class="ap-date">${formatWeekdayCN(dt)} ${escapeHtml(next.time || "")}</span></div>
+      ${next.note ? `<div class="ap-note">${escapeHtml(next.note)}</div>` : ""}
+    </a>`;
+  }
+
+  let changesCard = "";
+  if (content && !content.combined) {
+    const momHtml = content.mom.lines
+      .map((l) => {
+        if (l.includes("请立即联系产科")) {
+          const head = l.replace("请立即联系产科。", "").replace(/，$/, "，");
+          return "<p>" + escapeHtml(head) + "<br>请立即联系产科。</p>";
+        }
+        return "<p>" + escapeHtml(l) + "</p>";
+      })
+      .join("");
+    changesCard = `<section class="card changes">
+      <div class="chg">
+        <div class="ch"><span class="cl c-baby">${ICONS.baby}宝宝变化</span></div>
+        <div class="nb">${content.baby.lines.map((l) => "<p>" + escapeHtml(l) + "</p>").join("")}</div>
+      </div>
+      <div class="chg">
+        <div class="ch"><span class="cl c-mom">${ICONS.mom}妈妈变化</span></div>
+        <div class="nb">${momHtml}</div>
+      </div>
+    </section>`;
+  } else if (content && content.combined) {
+    changesCard = `<section class="card">
+      <div class="ch"><span class="cl c-baby">${ICONS.baby}<span class="c-baby">宝宝变化</span> <span class="c-sep">·</span> <span class="c-mom">妈妈变化</span></span></div>
+      <div class="nb">
+        ${content.combined.lines.map((l) => "<p>" + escapeHtml(l) + "</p>").join("")}
+        ${
+          content.combined.pending
+            ? `<p class="pending"><span class="ptag">待确认</span>${escapeHtml(content.combined.pending)}</p>`
+            : ""
+        }
+      </div>
+    </section>`;
+  } else {
+    changesCard = `<section class="card">
+      <div class="ch"><span class="cl c-baby">${ICONS.baby}宝宝变化 · 妈妈变化</span></div>
+      <p class="empty">暂无该周说明</p>
+    </section>`;
+  }
+
+  const todos = content?.todos || [];
+  const todoLabel = "本周要做";
+
+  return `
+  <main class="content home">
+    <h1 class="lt">本周</h1>
+    <section class="card wkcard">
+      <div class="ch">
+        <span class="cl c-week">${ICONS.week}当前孕周</span>
+        <span class="steps">
+          <button type="button" class="step" data-go="browse" data-week="${week - 1}">${ICONS.chevLeft}上一周</button>
+          <button type="button" class="step" data-go="browse" data-week="${week + 1}">下一周${ICONS.chevRight}</button>
+        </span>
+      </div>
+      <div class="metric wkmetric">
+        <div class="wktext">
+          <div class="wkline">
+            <span class="m-pre">孕</span><span class="m-num">${g.weeks}</span><span class="m-unit">周</span>
+            <span class="m-days"><span class="m-plus">+</span><span class="m-dnum">${g.days}</span><span class="m-dunit">天</span></span>
+          </div>
+          <span class="duein">距离预产期还有 <b>${g.daysUntilEdd}</b> 天</span>
+        </div>
+        ${ICONS.babyart}
+      </div>
+      <div class="cfoot"><span>预产期　<b>${formatCNDate(g.edd)}</b></span><span>今天 ${formatCNDate(today(), { withYear: false })}</span></div>
+    </section>
+    ${nextCard}
+    <section class="card">
+      <div class="ch">
+        <span class="cl c-todo">${ICONS.todo}${todoLabel}</span>
+        <span class="cr">${todos.length} 项</span>
+      </div>
+      ${todos.length ? renderTodoList(todos, "sources-home") : '<p class="empty">暂无该周说明</p>'}
+    </section>
+    ${changesCard}
+    <a class="card urow" href="#" data-go="urgent">
+      <span class="cl warn c-urgent">${ICONS.urgent}需要尽快就医的情况</span>
+      ${ICONS.chevRight}
+    </a>
+    <div class="metaline">
+      <span>一般提醒，不能替代医嘱</span>
+      <a href="#" data-go="sources-home">来源</a>
+    </div>
+  </main>
+  ${navBar("home")}`;
+}
+
+function renderBrowse() {
+  const g = gestation();
+  let week = Number(state.route.params.week);
+  if (!Number.isFinite(week)) week = g.weeks;
+  week = Math.max(0, Math.min(42, week));
+  const range = weekDateRange(g.lmp, week);
+  const content = getWeekContent(week);
+  const isCurrent = week === g.weeks;
+
+  let changesCard = "";
+  if (content && content.combined) {
+    changesCard = `<section class="card">
+      <div class="ch"><span class="cl c-baby">${ICONS.baby}<span class="c-baby">宝宝变化</span> <span class="c-sep">·</span> <span class="c-mom">妈妈变化</span></span></div>
+      <div class="nb">
+        ${content.combined.lines.map((l) => "<p>" + escapeHtml(l) + "</p>").join("")}
+        ${
+          content.combined.pending
+            ? `<p class="pending"><span class="ptag">待确认</span>${escapeHtml(content.combined.pending)}</p>`
+            : ""
+        }
+      </div>
+    </section>`;
+  } else if (content && !content.combined) {
+    changesCard = `<section class="card changes">
+      <div class="chg">
+        <div class="ch"><span class="cl c-baby">${ICONS.baby}宝宝变化</span></div>
+        <div class="nb">${content.baby.lines.map((l) => "<p>" + escapeHtml(l) + "</p>").join("")}</div>
+      </div>
+      <div class="chg">
+        <div class="ch"><span class="cl c-mom">${ICONS.mom}妈妈变化</span></div>
+        <div class="nb">${content.mom.lines.map((l) => "<p>" + escapeHtml(l) + "</p>").join("")}</div>
+      </div>
+    </section>`;
+  } else {
+    changesCard = `<section class="card">
+      <div class="ch"><span class="cl c-baby">${ICONS.baby}<span class="c-baby">宝宝变化</span> <span class="c-sep">·</span> <span class="c-mom">妈妈变化</span></span></div>
+      <p class="empty">暂无该周说明</p>
+    </section>`;
+  }
+
+  const todos = content?.todos || [];
+
+  return `
+  <main class="content home browse">
+    <h1 class="lt">孕周</h1>
+    <section class="card wkcard">
+      <div class="ch">
+        <span class="cl c-week">${ICONS.week}浏览孕周</span>
+      </div>
+      <div class="metric wkmetric">
+        <div class="wktext">
+          <div class="wkline"><span class="m-pre">孕</span><span class="m-num">${week}</span><span class="m-unit">周</span></div>
+        </div>
+        ${ICONS.babyart}
+      </div>
+      <div class="cfoot"><span>${formatCNRange(range.start, range.end)}</span></div>
+      <div class="weeknav">
+        <span class="steps" style="width:100%;justify-content:space-between">
+          <button type="button" class="step" data-go="browse" data-week="${week - 1}">${ICONS.chevLeft}上一周</button>
+          <button type="button" class="step back" data-go="home">回到当前孕周</button>
+          <button type="button" class="step" data-go="browse" data-week="${week + 1}">下一周${ICONS.chevRight}</button>
+        </span>
+      </div>
+    </section>
+    <section class="card">
+      <div class="ch">
+        <span class="cl c-todo">${ICONS.todo}该周要做</span>
+        <span class="cr">${todos.length} 项</span>
+      </div>
+      ${todos.length ? renderTodoList(todos, "sources-other") : '<p class="empty">暂无该周说明</p>'}
+    </section>
+    ${changesCard}
+    <a class="card urow" href="#" data-go="urgent">
+      <span class="cl warn c-urgent">${ICONS.urgent}需要尽快就医的情况</span>
+      ${ICONS.chevRight}
+    </a>
+    <div class="metaline">
+      <span>一般提醒，不能替代医嘱</span>
+      <a href="#" data-go="sources-other" data-week="${week}">来源</a>
+    </div>
+  </main>
+  ${navBar("home")}`;
+}
+
+function renderUrgent() {
+  return `
+  ${topBack(state.route.params.from || "home")}
+  <main class="content urgentpage">
+    <h1 class="lt">需要尽快就医的情况</h1>
+    <section class="card callout">${ICONS.callout}<span>如情况危急，请立即拨打 120<br>或前往急诊。</span></section>
+    <section class="card">
+      <div class="ch"><span class="cl warn c-urgent">${ICONS.urgent}出现以下情况时</span></div>
+      <ul class="ul">
+        ${URGENT_ITEMS.map((it) => `<li><h2>${escapeHtml(it.title)}</h2><p>${escapeHtml(it.detail)}</p></li>`).join("")}
+      </ul>
+    </section>
+    <p class="fine left">此清单未列出所有异常情况，如有不适请联系医生。</p>
+    <div class="metaline">
+      <span>一般提醒，不能替代医嘱</span>
+      <a href="#" data-go="sources-urgent">来源</a>
+    </div>
+  </main>`;
+}
+
+function apptCard(a, { past = false, next = false } = {}) {
+  const [y, m, d] = a.date.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  const md = formatCNMonthDay(dt);
+  return `<a class="card acard ${past ? "past" : ""} ${next ? "next" : ""}" href="#" data-go="edit-appointment" data-id="${escapeHtml(a.id)}">
+    <span class="adate"><span>${md.month}</span><b>${md.day}</b></span>
+    <span class="atext">
+      <span class="atitle">${escapeHtml(a.note || "产检")}</span>
+      <span class="ameta">${formatWeekdayCN(dt)} ${escapeHtml(a.time || "")}</span>
+    </span>
+    ${ICONS.chevRight}
+  </a>`;
+}
+
+function renderAppointments() {
+  const { upcoming, past } = splitAppointments();
+  return `
+  <main class="content apptspage">
+    <h1 class="lt">产检</h1>
+    <h2 class="gh gh-appt c-appt">${ICONS.ghAppt}即将到来</h2>
+    ${
+      upcoming.length
+        ? upcoming.map((a, i) => apptCard(a, { next: i === 0 })).join("")
+        : '<p class="empty">暂无即将到来的产检</p>'
+    }
+    <h2 class="gh">已过时间</h2>
+    ${past.length ? past.map((a) => apptCard(a, { past: true })).join("") : '<p class="empty">暂无已过产检</p>'}
+  </main>
+  <button type="button" class="fab" data-go="add-appointment">${ICONS.plus}添加产检</button>
+  ${navBar("appointments")}`;
+}
+
+function reminderPreviewText(dateStr, timeStr) {
+  const g = state.reminders;
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  const eve = new Date(y, m - 1, d - 1);
+  const [hh, mm] = (timeStr || "09:00").split(":").map(Number);
+  const apDt = new Date(y, m - 1, d, hh, mm);
+  const dayParts = (g.apptDayTime || "07:30").split(":").map(Number);
+  const dayFire = new Date(y, m - 1, d, dayParts[0], dayParts[1]);
+  const skipDay = apDt <= dayFire;
+  if (skipDay || !g.apptDayEnabled) {
+    return `保存后，将在 ${formatCNDate(eve, { withYear: false })} ${g.apptEveTime || "20:00"} 提醒。`;
+  }
+  return `保存后，将在 ${formatCNDate(eve, { withYear: false })} ${g.apptEveTime || "20:00"} 和 ${formatCNDate(dt, { withYear: false })} ${g.apptDayTime || "07:30"} 提醒。`;
+}
+
+function renderApptForm(mode) {
+  const f = state.form;
+  const title = mode === "add" ? "添加产检" : "编辑产检";
+  const saveLabel = mode === "add" ? "保存产检" : "保存修改";
+  const notePh = mode === "add";
+  const preview =
+    f.date && (state.reminders.apptEveEnabled || state.reminders.apptDayEnabled)
+      ? reminderPreviewText(f.date, f.time)
+      : "保存后，将在前一天 20:00 和当天 07:30 提醒。";
+
+  return `
+  ${topBack("appointments", true)}
+  <main class="content formpage">
+    <h1 class="lt">${title}</h1>
+    <div class="card form">
+      <label class="frow"><span class="fk">产检日期</span>
+        ${dateField("date", f.date)}
+      </label>
+      <label class="frow"><span class="fk">产检时间</span>
+        ${timeField("time", f.time)}
+      </label>
+      <label class="frow"><span class="fk">备注（选填）</span>
+        <input type="text" name="note" value="${escapeHtml(f.note)}" placeholder="例如：第五次产检或检查项目" />
+      </label>
+    </div>
+    <section class="card">
+      <div class="ch"><span class="cl c-appt">${ICONS.appt}产检提醒</span></div>
+      <div class="remindnote"><span>${escapeHtml(preview)}</span></div>
+    </section>
+    <div class="formfoot">
+      <button type="button" class="btn primary big" data-action="save-appointment">${saveLabel}</button>
+      ${
+        mode === "edit"
+          ? '<button type="button" class="btn text danger" data-action="ask-delete">删除产检</button>'
+          : ""
+      }
+    </div>
+  </main>
+  ${
+    state.confirmDelete
+      ? `<div class="confirm"><div class="dialog">
+          <h2>删除这次产检？</h2>
+          <p>对应的提醒也会一并取消。</p>
+          <div class="dactions">
+            <button type="button" class="btn text cancel" data-action="cancel-delete">取消</button>
+            <button type="button" class="btn text danger" data-action="confirm-delete">删除</button>
+          </div>
+        </div></div>`
+      : ""
+  }`;
+}
+
+function renderSetup() {
+  const mode = state.setupMode;
+  const lmp = state.setupLmp;
+  const edd = state.setupEdd;
+  let preview = null;
+  if (mode === "lmp" && lmp) {
+    preview = computeGestation({ lmp, today: today() });
+  } else if (mode === "edd" && edd) {
+    preview = computeGestation({ edd, today: today() });
+  }
+  const canStart = !!preview && preview.totalDays >= 0;
+
+  return `
+  <main class="content setup">
+    <h1 class="lt tight">设置孕周</h1>
+    <p class="sub">填写末次月经或预产期中的一项。</p>
+    <div class="seg">
+      <button type="button" class="segbtn ${mode === "lmp" ? "on" : ""}" data-action="setup-mode" data-mode="lmp">末次月经</button>
+      <button type="button" class="segbtn ${mode === "edd" ? "on" : ""}" data-action="setup-mode" data-mode="edd">预产期</button>
+    </div>
+    <div class="card form">
+      ${
+        mode === "lmp"
+          ? `<label class="frow"><span class="fk">末次月经第一天</span>
+              ${dateField("setup-lmp", lmp)}</label>`
+          : `<label class="frow"><span class="fk">预产期</span>
+              ${dateField("setup-edd", edd)}</label>`
+      }
+    </div>
+    <p class="hint">${
+      mode === "lmp" ? "预产期按末次月经第一天加 280 天计算。" : "从预产期往前推 280 天，作为孕周起算日。"
+    }</p>
+    ${
+      preview
+        ? `<section class="card wkcard">
+            <div class="ch">
+              <span class="cl c-week">${ICONS.week}当前孕周</span>
+              <span class="cr">今天 ${formatCNDate(today(), { withYear: false })}</span>
+            </div>
+            <div class="metric">
+              <span class="m-pre">孕</span><span class="m-num">${preview.weeks}</span><span class="m-unit">周</span>
+              <span class="m-days"><span class="m-plus">+</span><span class="m-dnum">${preview.days}</span><span class="m-dunit">天</span></span>
+            </div>
+            <div class="cfoot"><span>${
+              mode === "lmp" ? "预产期" : "孕周起算日"
+            }　<b>${
+              mode === "lmp" ? formatCNDate(preview.edd) : formatCNDate(preview.lmp)
+            }</b></span></div>
+          </section>`
+        : ""
+    }
+    <div class="setupfoot">
+      <button type="button" class="btn primary big" data-action="start" ${canStart ? "" : "disabled"} style="${canStart ? "" : "opacity:.45"}">开始使用</button>
+      <p class="fine">仅提供一般提醒，不能替代医生诊断或医嘱。</p>
+    </div>
+  </main>`;
+}
+
+function toggleClass(on) {
+  return on ? "toggle" : "toggle off";
+}
+
+function renderReminders() {
+  const r = state.reminders;
+  const g = gestation();
+  const perm = notificationSupported()
+    ? Notification.permission
+    : "unsupported";
+  let permText =
+    "浏览器通知需要保持本页打开或允许通知权限，不能保证在后台准时推送。";
+  if (perm === "granted") permText = "已允许浏览器通知。仍需在提醒时间附近打开本应用，才能尽量按时提醒；无法保证后台准时推送。";
+  else if (perm === "denied") permText = "通知权限已被拒绝。可在浏览器设置中开启，或到点打开本应用查看。无法做系统级后台推送。";
+  else if (perm === "unsupported") permText = "当前环境不支持浏览器通知。请到点打开本应用查看提醒。";
+
+  return `
+  <main class="content remindpage">
+    <h1 class="lt">提醒</h1>
+    <section class="card">
+      <div class="ch"><span class="cl c-week">${ICONS.week}每周提醒</span></div>
+      <div class="grow">
+        <span class="gtext"><span class="gtitle">提醒本周要点</span></span>
+        <button type="button" class="${toggleClass(r.weeklyEnabled)}" data-action="toggle" data-key="weeklyEnabled"><span></span></button>
+      </div>
+      <div class="grow">
+        <span class="gtext">
+          <span class="gtitle">提醒时间</span>
+          <span class="gmeta">每进入新的一周发送一次。</span>
+        </span>
+        ${timeChip("weeklyTime", r.weeklyTime)}
+      </div>
+    </section>
+    <section class="card">
+      <div class="ch"><span class="cl c-appt">${ICONS.appt}产检提醒</span></div>
+      <div class="grow">
+        <span class="gtext"><span class="gtitle">前一天晚上</span></span>
+        ${timeChip("apptEveTime", r.apptEveTime)}
+        <button type="button" class="${toggleClass(r.apptEveEnabled)}" data-action="toggle" data-key="apptEveEnabled"><span></span></button>
+      </div>
+      <div class="grow">
+        <span class="gtext"><span class="gtitle">当天早上</span></span>
+        ${timeChip("apptDayTime", r.apptDayTime)}
+        <button type="button" class="${toggleClass(r.apptDayEnabled)}" data-action="toggle" data-key="apptDayEnabled"><span></span></button>
+      </div>
+      <p class="fine left">若产检早于当天提醒时间，只在前一天晚上提醒。</p>
+    </section>
+    <a class="card linkcard" href="#" data-go="setup-edit">
+      <span class="gtext">
+        <span class="cl c-week">${ICONS.week}孕周设置</span>
+        <span class="gtitle">末次月经 / 预产期</span>
+        <span class="gmeta">预产期 ${g ? formatCNDate(g.edd) : "未设置"}</span>
+      </span>
+      ${ICONS.chevRight}
+    </a>
+    <p class="fine left">${escapeHtml(permText)}</p>
+    ${
+      perm === "default"
+        ? '<button type="button" class="btn text" data-action="ask-notify" style="width:100%">申请浏览器通知权限</button>'
+        : ""
+    }
+  </main>
+  ${navBar("reminders")}`;
+}
+
+function sourceLink(key) {
+  const s = SOURCE_LINKS[key];
+  if (!s) return "";
+  return `<a class="slink" href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.title)}${ICONS.external}</a>`;
+}
+
+function renderSourcesHome() {
+  const g = gestation();
+  const week = g.weeks;
+  const content = getWeekContent(week);
+  let body = "";
+  if (!content) {
+    body = '<section class="card"><p class="empty">暂无该周说明与来源</p></section>';
+  } else if (content.combined) {
+    body = `
+    <section class="card">
+      <div class="ch"><span class="cl c-todo">${ICONS.todo}本周要做</span></div>
+      ${content.todos
+        .map(
+          (t) => `<article class="sitem"><h2>${escapeHtml(t.title)}</h2><p>${escapeHtml(t.sourceDetail)}</p>${sourceLinks(t)}</article>`
+        )
+        .join("")}
+    </section>
+    <section class="card">
+      <div class="ch"><span class="cl c-baby">${ICONS.baby}<span class="c-baby">宝宝变化</span> <span class="c-sep">·</span> <span class="c-mom">妈妈变化</span></span></div>
+      <article class="sitem"><h2>${escapeHtml(content.combined.sourceTitle)}</h2><p>${escapeHtml(content.combined.sourceDetail)}</p>${sourceLinks(content.combined)}</article>
+      ${
+        content.combined.pending
+          ? `<article class="sitem pendingitem"><h2><span class="ptag">待确认</span>${escapeHtml(content.combined.pending)}</h2><p>${escapeHtml(content.combined.pendingDetail)}</p></article>`
+          : ""
+      }
+    </section>`;
+  } else {
+    body = `
+    <section class="card">
+      <div class="ch"><span class="cl c-todo">${ICONS.todo}本周要做</span></div>
+      ${content.todos
+        .map(
+          (t) => `<article class="sitem"><h2>${escapeHtml(t.title)}</h2><p>${escapeHtml(t.sourceDetail)}</p>${sourceLinks(t)}</article>`
+        )
+        .join("")}
+    </section>
+    <section class="card">
+      <div class="ch"><span class="cl c-baby">${ICONS.baby}宝宝变化</span></div>
+      <article class="sitem"><h2>${escapeHtml(content.baby.sourceTitle)}</h2><p>${escapeHtml(content.baby.sourceDetail)}</p>${sourceLinks(content.baby)}</article>
+    </section>
+    <section class="card">
+      <div class="ch"><span class="cl c-mom">${ICONS.mom}妈妈变化</span></div>
+      <article class="sitem"><h2>${escapeHtml(content.mom.sourceTitle)}</h2><p>${escapeHtml(content.mom.sourceDetail)}</p>${sourceLinks(content.mom)}</article>
+    </section>`;
+  }
+  return `
+  ${topBack("home")}
+  <main class="content sources">
+    <h1 class="lt">来源与说明</h1>
+    <section class="card wkcard">
+      <div class="ch"><span class="cl c-week">${ICONS.week}当前孕周</span></div>
+      <div class="srcweek"><span>孕</span><b>${week}</b><span>周</span></div>
+    </section>
+    ${body}
+    <p class="fine left">以上为一般健康提醒，不能替代医生诊断或医嘱。<br>具体安排请以医生建议为准。<br>产检时间表以国内来源为准；WHO 建议仅作营养等一般说明的补充，不另列其 8 次产检日程。</p>
+  </main>`;
+}
+
+function renderSourcesOther() {
+  const g = gestation();
+  let week = Number(state.route.params.week);
+  if (!Number.isFinite(week)) week = g.weeks;
+  state.route.params.week = week;
+  const range = weekDateRange(g.lmp, week);
+  const content = getWeekContent(week);
+  let body = "";
+  if (!content) {
+    body = '<section class="card"><p class="empty">暂无该周说明与来源</p></section>';
+  } else {
+    body = `
+    <section class="card">
+      <div class="ch"><span class="cl c-todo">${ICONS.todo}该周要做</span></div>
+      ${content.todos
+        .map(
+          (t) => `<article class="sitem"><h2>${escapeHtml(t.title)}</h2><p>${escapeHtml(t.sourceDetail)}</p>${sourceLinks(t)}</article>`
+        )
+        .join("")}
+    </section>`;
+    if (content.combined) {
+      body += `<section class="card">
+        <div class="ch"><span class="cl c-baby">${ICONS.baby}<span class="c-baby">宝宝变化</span> <span class="c-sep">·</span> <span class="c-mom">妈妈变化</span></span></div>
+        <article class="sitem"><h2>${escapeHtml(content.combined.sourceTitle)}</h2><p>${escapeHtml(content.combined.sourceDetail)}</p>${sourceLinks(content.combined)}</article>
+        ${
+          content.combined.pending
+            ? `<article class="sitem pendingitem"><h2><span class="ptag">待确认</span>${escapeHtml(content.combined.pending)}</h2><p>${escapeHtml(content.combined.pendingDetail)}</p></article>`
+            : ""
+        }
+      </section>`;
+    } else {
+      body += `<section class="card">
+        <div class="ch"><span class="cl c-baby">${ICONS.baby}宝宝变化</span></div>
+        <article class="sitem"><h2>${escapeHtml(content.baby.sourceTitle)}</h2><p>${escapeHtml(content.baby.sourceDetail)}</p>${sourceLinks(content.baby)}</article>
+      </section>
+      <section class="card">
+        <div class="ch"><span class="cl c-mom">${ICONS.mom}妈妈变化</span></div>
+        <article class="sitem"><h2>${escapeHtml(content.mom.sourceTitle)}</h2><p>${escapeHtml(content.mom.sourceDetail)}</p>${sourceLinks(content.mom)}</article>
+      </section>`;
+    }
+  }
+  return `
+  <header class="topbar">
+    <button type="button" class="iconbtn" data-go="browse" data-week="${week}">${ICONS.back}</button>
+  </header>
+  <main class="content sources">
+    <h1 class="lt">来源与说明</h1>
+    <section class="card wkcard">
+      <div class="ch">
+        <span class="cl c-week">${ICONS.week}浏览孕周</span>
+        <span class="cr">${formatCNRange(range.start, range.end)}</span>
+      </div>
+      <div class="srcweek"><span>孕</span><b>${week}</b><span>周</span></div>
+    </section>
+    ${body}
+    <p class="fine left">以上为一般健康提醒，不能替代医生诊断或医嘱。<br>具体安排请以医生建议为准。<br>产检时间表以国内来源为准；WHO 建议仅作营养等一般说明的补充，不另列其 8 次产检日程。</p>
+  </main>`;
+}
+
+function renderSourcesUrgent() {
+  return `
+  ${topBack("urgent")}
+  <main class="content sources">
+    <h1 class="lt">就医提示的来源</h1>
+    <section class="card">
+      <div class="ch"><span class="cl warn c-urgent">${ICONS.urgent}就医提示</span></div>
+      ${URGENT_ITEMS.map(
+        (it) => `<article class="sitem"><h2>${escapeHtml(it.title)}</h2>${sourceLink(it.source)}</article>`
+      ).join("")}
+    </section>
+    <p class="fine left">以上为一般健康提醒，不能替代医生诊断或医嘱。<br>具体安排请以医生建议为准。<br>产检时间表以国内来源为准；WHO 建议仅作营养等一般说明的补充，不另列其 8 次产检日程。</p>
+  </main>`;
+}
+
+function render() {
+  const name = state.route.name;
+  const noNav = ["setup", "setup-edit", "urgent", "add-appointment", "edit-appointment", "sources-home", "sources-other", "sources-urgent"].includes(name);
+  app.classList.toggle("page-no-nav", noNav);
+
+  let html = "";
+  switch (name) {
+    case "setup":
+    case "setup-edit":
+      html = renderSetup();
+      break;
+    case "home":
+      html = renderHome();
+      break;
+    case "browse":
+      html = renderBrowse();
+      break;
+    case "urgent":
+      html = renderUrgent();
+      break;
+    case "appointments":
+      html = renderAppointments();
+      break;
+    case "add-appointment":
+      html = renderApptForm("add");
+      break;
+    case "edit-appointment":
+      html = renderApptForm("edit");
+      break;
+    case "reminders":
+      html = renderReminders();
+      break;
+    case "sources-home":
+      html = renderSourcesHome();
+      break;
+    case "sources-other":
+      html = renderSourcesOther();
+      break;
+    case "sources-urgent":
+      html = renderSourcesUrgent();
+      break;
+    default:
+      html = renderHome();
+  }
+  app.innerHTML = html;
+}
+
+function onStart() {
+  let lmp = state.setupLmp;
+  let edd = state.setupEdd;
+  if (state.setupMode === "lmp") {
+    if (!lmp) return;
+    edd = formatYMD(eddFromLmp(lmp));
+  } else {
+    if (!edd) return;
+    lmp = formatYMD(lmpFromEdd(edd));
+  }
+  state.setup = { mode: state.setupMode, lmp, edd };
+  persist();
+  if (state.route.name === "setup-edit") navigate("reminders");
+  else navigate("home");
+  maybeAskNotify();
+}
+
+async function maybeAskNotify() {
+  if (!notificationSupported()) return;
+  if (Notification.permission !== "default") return;
+  if (state.reminders.notificationPermissionAsked) return;
+  state.reminders.notificationPermissionAsked = true;
+  persist();
+  await ensurePermission();
+  render();
+}
+
+function bind() {
+  app.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-go],[data-action]");
+    if (!t) return;
+    e.preventDefault();
+    const go = t.getAttribute("data-go");
+    const action = t.getAttribute("data-action");
+
+    if (go === "home") navigate("home");
+    else if (go === "appointments") navigate("appointments");
+    else if (go === "reminders") navigate("reminders");
+    else if (go === "browse") {
+      const w = t.getAttribute("data-week");
+      navigate("browse", { week: w != null ? Number(w) : gestation().weeks });
+    } else if (go === "urgent") navigate("urgent", { from: state.route.name === "browse" ? "browse" : "home" });
+    else if (go === "add-appointment") {
+      const d = today();
+      d.setDate(d.getDate() + 7);
+      state.form = { date: formatYMD(d), time: "10:00", note: "" };
+      state.editingId = null;
+      navigate("add-appointment");
+    } else if (go === "edit-appointment") {
+      const id = t.getAttribute("data-id");
+      const ap = state.appointments.find((a) => a.id === id);
+      if (!ap) return;
+      state.editingId = id;
+      state.form = { date: ap.date, time: ap.time || "09:00", note: ap.note || "" };
+      navigate("edit-appointment");
+    } else if (go === "setup-edit") {
+      state.setupMode = state.setup?.mode || "lmp";
+      state.setupLmp = state.setup?.lmp || "";
+      state.setupEdd = state.setup?.edd || "";
+      navigate("setup-edit");
+    } else if (go === "sources-home") navigate("sources-home");
+    else if (go === "sources-other") {
+      const w = t.getAttribute("data-week");
+      navigate("sources-other", { week: w != null ? Number(w) : state.route.params.week });
+    } else if (go === "sources-urgent") navigate("sources-urgent");
+    else if (go === "setup") navigate("setup");
+
+    if (action === "setup-mode") {
+      state.setupMode = t.getAttribute("data-mode");
+      render();
+    } else if (action === "start") {
+      onStart();
+    } else if (action === "toggle") {
+      const key = t.getAttribute("data-key");
+      state.reminders[key] = !state.reminders[key];
+      persist();
+      render();
+    } else if (action === "save-appointment") {
+      if (!state.form.date || !state.form.time) return;
+      if (state.editingId) {
+        const ap = state.appointments.find((a) => a.id === state.editingId);
+        if (ap) {
+          ap.date = state.form.date;
+          ap.time = state.form.time;
+          ap.note = state.form.note.trim();
+        }
+      } else {
+        state.appointments.push({
+          id: uid(),
+          date: state.form.date,
+          time: state.form.time,
+          note: state.form.note.trim(),
+        });
+      }
+      persist();
+      navigate("appointments");
+    } else if (action === "ask-delete") {
+      state.confirmDelete = true;
+      render();
+    } else if (action === "cancel-delete") {
+      state.confirmDelete = false;
+      render();
+    } else if (action === "confirm-delete") {
+      state.appointments = state.appointments.filter((a) => a.id !== state.editingId);
+      state.editingId = null;
+      state.confirmDelete = false;
+      persist();
+      navigate("appointments");
+    } else if (action === "ask-notify") {
+      ensurePermission().then(() => render());
+    }
+  });
+
+  app.addEventListener("change", (e) => {
+    const el = e.target;
+    if (!(el instanceof HTMLInputElement)) return;
+    if (el.name === "setup-lmp") {
+      state.setupLmp = el.value;
+      if (el.value) state.setupEdd = formatYMD(eddFromLmp(el.value));
+      render();
+    } else if (el.name === "setup-edd") {
+      state.setupEdd = el.value;
+      if (el.value) state.setupLmp = formatYMD(lmpFromEdd(el.value));
+      render();
+    } else if (el.name === "date") {
+      state.form.date = el.value;
+      render();
+    } else if (el.name === "time") {
+      state.form.time = el.value;
+      render();
+    } else if (el.name === "note") {
+      state.form.note = el.value;
+    } else if (el.name === "weeklyTime" || el.name === "apptEveTime" || el.name === "apptDayTime") {
+      state.reminders[el.name] = el.value;
+      persist();
+    }
+  });
+
+  app.addEventListener("input", (e) => {
+    const el = e.target;
+    if (el instanceof HTMLInputElement && el.name === "note") {
+      state.form.note = el.value;
+    }
+  });
+}
+
+function tickReminders() {
+  if (!state.setup) return;
+  const g = gestation();
+  const due = buildDueReminders({
+    setup: state.setup,
+    appointments: state.appointments,
+    reminders: state.reminders,
+    gestation: g,
+    now: new Date(),
+  });
+  const fired = loadFired();
+  for (const item of due) {
+    if (fired.has(item.key)) continue;
+    const ok = showLocalNotification(item.title, item.body);
+    markFired(item.key);
+    if (item.mark) {
+      Object.assign(state.reminders, item.mark);
+      persist();
+    }
+    if (!ok) {
+      // in-app toast fallback
+      state.toast = item.title + "：" + item.body;
+      console.info("[reminder]", item.title, item.body);
+    }
+  }
+}
+
+export function boot() {
+  hydrate();
+  bind();
+  if (!state.setup) navigate("setup");
+  else navigate("home");
+  setInterval(tickReminders, 30000);
+  tickReminders();
+}
+
+boot();
