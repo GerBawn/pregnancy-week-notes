@@ -4,7 +4,9 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.provider.Settings
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -13,18 +15,21 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewClientCompat
 
 class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
+    private var backPending = false
 
     private val requestPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { }
+    ) { refreshNotificationSettings() }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -72,6 +77,28 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(AndroidBridge(this), "AndroidBridge")
         webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
 
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (backPending) return
+                backPending = true
+                val callback = this
+                webView.evaluateJavascript(
+                    "(function(){try{return typeof window.handleAndroidBack==='function' && window.handleAndroidBack()===true;}catch(e){return false;}})()"
+                ) { result ->
+                    backPending = false
+                    if (isFinishing || isDestroyed) return@evaluateJavascript
+                    if (result != "true") {
+                        callback.isEnabled = false
+                        try {
+                            onBackPressedDispatcher.onBackPressed()
+                        } finally {
+                            callback.isEnabled = true
+                        }
+                    }
+                }
+            }
+        })
+
         maybeRequestNotificationPermission()
     }
 
@@ -99,13 +126,57 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        if (this::webView.isInitialized && webView.canGoBack()) {
-            webView.goBack()
-        } else {
-            @Suppress("DEPRECATION")
-            super.onBackPressed()
+    override fun onResume() {
+        super.onResume()
+        refreshNotificationSettings()
+    }
+
+    private fun refreshNotificationSettings() {
+        if (this::webView.isInitialized && !isFinishing && !isDestroyed) {
+            webView.evaluateJavascript(
+                "window.refreshAndroidReminderPermissions && window.refreshAndroidReminderPermissions()",
+                null
+            )
+        }
+    }
+
+    fun notificationPermissionStatus(): String {
+        val runtimeGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        if (runtimeGranted && NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+            return "granted"
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !runtimeGranted &&
+            shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+        ) {
+            return "default"
+        }
+        return "denied"
+    }
+
+    fun enableNotificationsFromSettings() {
+        if (notificationPermissionStatus() == "default" &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        ) {
+            requestPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        try {
+            startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            )
+        } catch (_: Exception) {
+            try {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", packageName, null)
+                    )
+                )
+            } catch (_: Exception) {
+            }
         }
     }
 }

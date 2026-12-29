@@ -12,6 +12,19 @@ import org.json.JSONArray
 
 class AndroidBridge(private val context: Context) {
     @JavascriptInterface
+    fun getNotificationPermission(): String {
+        val activity = context as? MainActivity
+        if (activity != null) return activity.notificationPermissionStatus()
+        return if (NotificationManagerCompat.from(context).areNotificationsEnabled()) "granted" else "denied"
+    }
+
+    @JavascriptInterface
+    fun openNotificationSettings() {
+        val activity = context as? MainActivity ?: return
+        activity.runOnUiThread { activity.enableNotificationsFromSettings() }
+    }
+
+    @JavascriptInterface
     fun requestNotificationPermission(): String {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return "granted"
         val ok = ContextCompat.checkSelfPermission(

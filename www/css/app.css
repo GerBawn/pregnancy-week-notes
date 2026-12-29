@@ -393,13 +393,37 @@ html, body {
   font-weight: 650;
   box-shadow: 0 6px 18px rgba(40,82,126,.28);
 }
-.setupfoot, .formfoot {
-  position: sticky;
-  left: 0; right: 0;
-  bottom: 0;
-  margin-top: 24px;
-  padding-bottom: 8px;
-  background: linear-gradient(to top, var(--bg) 70%, transparent);
+/* Flex layout places form actions at the bottom without covering content. */
+.content.formpage,
+.content.setup {
+  display: flex;
+  flex-direction: column;
+}
+.content.formpage > *,
+.content.setup > * {
+  flex-shrink: 0;
+}
+#app.page-no-nav .content.formpage,
+#app.page-no-nav .content.setup {
+  padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+}
+.setupfoot,
+.formfoot {
+  position: static;
+  margin-top: auto;
+  padding-top: 24px;
+  padding-bottom: 0;
+  background: transparent;
+}
+@media (max-height: 520px) {
+  #app.page-no-nav .content.formpage,
+  #app.page-no-nav .content.setup {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+  .setupfoot,
+  .formfoot {
+    padding-top: 16px;
+  }
 }
 .formfoot { display: flex; flex-direction: column; gap: 4px; }
 .confirm {

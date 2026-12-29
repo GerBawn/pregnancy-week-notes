@@ -88,6 +88,43 @@ function navigate(name, params = {}) {
   app.querySelector(".content")?.scrollTo(0, 0);
 }
 
+function handleAndroidBack() {
+  if (state.confirmDelete) {
+    const cancel = app.querySelector('.confirm [data-action="cancel-delete"]');
+    if (cancel) cancel.click();
+    else {
+      state.confirmDelete = false;
+      render();
+    }
+    return true;
+  }
+
+  const name = state.route.name;
+  if (["home", "appointments", "reminders", "setup"].includes(name)) {
+    return false;
+  }
+
+  // The system back key uses the same control as the page's back or close button.
+  const button = app.querySelector(".topbar [data-go]");
+  if (button) {
+    button.click();
+    return true;
+  }
+  if (name === "setup-edit") {
+    navigate("reminders");
+    return true;
+  }
+  if (name === "browse") {
+    const current = app.querySelector(".browse .step.back");
+    if (current) current.click();
+    else navigate("home");
+    return true;
+  }
+  navigate(state.setup ? "home" : "setup");
+  return true;
+}
+window.handleAndroidBack = handleAndroidBack;
+
 function escapeHtml(s) {
   return String(s)
     .replace(/&/g, "&amp;")
@@ -110,9 +147,9 @@ function navBar(active) {
   </nav>`;
 }
 
-function topBack(go, close = false) {
+function topBack(go, close = false, week = null) {
   return `<header class="topbar">
-    <button type="button" class="iconbtn ${close ? "close" : ""}" data-go="${escapeHtml(go)}">${close ? ICONS.close : ICONS.back}</button>
+    <button type="button" class="iconbtn ${close ? "close" : ""}" data-go="${escapeHtml(go)}" ${week != null ? 'data-week="' + escapeHtml(week) + '"' : ""}>${close ? ICONS.close : ICONS.back}</button>
   </header>`;
 }
 
@@ -401,7 +438,7 @@ function renderBrowse() {
 
 function renderUrgent() {
   return `
-  ${topBack(state.route.params.from || "home")}
+  ${topBack(state.route.params.from || "home", false, state.route.params.from === "browse" ? state.route.params.week : null)}
   <main class="content urgentpage">
     <h1 class="lt">需要尽快就医的情况</h1>
     <section class="card callout">${ICONS.callout}<span>如情况危急，请立即拨打 120<br>或前往急诊。</span></section>
@@ -584,14 +621,29 @@ function toggleClass(on) {
 function renderReminders() {
   const r = state.reminders;
   const g = gestation();
-  const perm = notificationSupported()
-    ? Notification.permission
-    : "unsupported";
-  let permText =
-    "浏览器通知需要保持本页打开或允许通知权限，不能保证在后台准时推送。";
-  if (perm === "granted") permText = "已允许浏览器通知。仍需在提醒时间附近打开本应用，才能尽量按时提醒；无法保证后台准时推送。";
-  else if (perm === "denied") permText = "通知权限已被拒绝。可在浏览器设置中开启，或到点打开本应用查看。无法做系统级后台推送。";
-  else if (perm === "unsupported") permText = "当前环境不支持浏览器通知。请到点打开本应用查看提醒。";
+  const isAndroid = !!window.AndroidBridge;
+  let perm;
+  let permText;
+  if (isAndroid) {
+    permText = "提醒需开启手机通知权限，按手机当地时间发送。";
+    perm = "default";
+    try {
+      if (typeof window.AndroidBridge.getNotificationPermission === "function") {
+        perm = window.AndroidBridge.getNotificationPermission();
+      } else if (typeof Notification !== "undefined") {
+        perm = Notification.permission;
+      }
+    } catch (_) {}
+  } else {
+    perm = notificationSupported()
+      ? Notification.permission
+      : "unsupported";
+    permText =
+      "浏览器通知需要保持本页打开或允许通知权限，不能保证在后台准时推送。";
+    if (perm === "granted") permText = "已允许浏览器通知。仍需在提醒时间附近打开本应用，才能尽量按时提醒；无法保证后台准时推送。";
+    else if (perm === "denied") permText = "通知权限已被拒绝。可在浏览器设置中开启，或到点打开本应用查看。无法做系统级后台推送。";
+    else if (perm === "unsupported") permText = "当前环境不支持浏览器通知。请到点打开本应用查看提醒。";
+  }
 
   return `
   <main class="content remindpage">
@@ -634,8 +686,10 @@ function renderReminders() {
     </a>
     <p class="fine left">${escapeHtml(permText)}</p>
     ${
-      perm === "default"
-        ? '<button type="button" class="btn text" data-action="ask-notify" style="width:100%">申请浏览器通知权限</button>'
+      perm === "default" || (isAndroid && perm === "denied")
+        ? '<button type="button" class="btn text" data-action="ask-notify" style="width:100%">' +
+          (isAndroid ? "开启手机通知权限" : "申请浏览器通知权限") +
+          '</button>'
         : ""
     }
   </main>
@@ -845,6 +899,8 @@ function onStart() {
 }
 
 async function maybeAskNotify() {
+  // Android requests notification permission when the activity starts.
+  if (window.AndroidBridge) return;
   if (!notificationSupported()) return;
   if (Notification.permission !== "default") return;
   if (state.reminders.notificationPermissionAsked) return;
@@ -868,8 +924,13 @@ function bind() {
     else if (go === "browse") {
       const w = t.getAttribute("data-week");
       navigate("browse", { week: w != null ? Number(w) : gestation().weeks });
-    } else if (go === "urgent") navigate("urgent", { from: state.route.name === "browse" ? "browse" : "home" });
-    else if (go === "add-appointment") {
+    } else if (go === "urgent") {
+      if (state.route.name === "sources-urgent") {
+        navigate("urgent", { ...state.route.params });
+      } else if (state.route.name === "browse") {
+        navigate("urgent", { from: "browse", week: state.route.params.week });
+      } else navigate("urgent", { from: "home" });
+    } else if (go === "add-appointment") {
       const d = today();
       d.setDate(d.getDate() + 7);
       state.form = { date: formatYMD(d), time: "10:00", note: "" };
@@ -891,7 +952,7 @@ function bind() {
     else if (go === "sources-other") {
       const w = t.getAttribute("data-week");
       navigate("sources-other", { week: w != null ? Number(w) : state.route.params.week });
-    } else if (go === "sources-urgent") navigate("sources-urgent");
+    } else if (go === "sources-urgent") navigate("sources-urgent", { ...state.route.params });
     else if (go === "setup") navigate("setup");
 
     if (action === "setup-mode") {
@@ -936,7 +997,15 @@ function bind() {
       persist();
       navigate("appointments");
     } else if (action === "ask-notify") {
-      ensurePermission().then(() => render());
+      if (
+        window.AndroidBridge &&
+        typeof window.AndroidBridge.openNotificationSettings === "function" &&
+        window.AndroidBridge.getNotificationPermission() !== "granted"
+      ) {
+        window.AndroidBridge.openNotificationSettings();
+      } else {
+        ensurePermission().then(() => render());
+      }
     }
   });
 
@@ -999,6 +1068,10 @@ function tickReminders() {
     }
   }
 }
+
+window.refreshAndroidReminderPermissions = function () {
+  if (state.route.name === "reminders") render();
+};
 
 export function boot() {
   hydrate();
