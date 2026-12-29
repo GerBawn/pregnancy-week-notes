@@ -11,6 +11,7 @@ import {
   lmpFromEdd,
 } from "./gestation.js";
 import { getWeekContent, URGENT_ITEMS, SOURCE_LINKS } from "./data.js";
+import { getGrowth, getDiet } from "./growth-diet.js";
 import { loadState, saveState, defaultReminders, uid } from "./storage.js";
 import {
   notificationSupported,
@@ -228,7 +229,64 @@ function timeChip(name, value) {
 
 function sourceLinks(item) {
   const keys = item.sources && item.sources.length ? item.sources : [item.source];
-  return keys.map((k) => sourceLink(k)).join("");
+  return [...new Set(keys)].map((k) => sourceLink(k)).join("");
+}
+
+
+function growthSection(week) {
+  const g = getGrowth(week);
+  let body = "";
+  if (!g || !g.available) {
+    body = '<p class="empty">暂无该周发育数据</p>';
+  } else {
+    const cells = [];
+    if (g.size) {
+      cells.push('<div class="gcell"><span class="gk">大小对照</span><span class="gv">' + escapeHtml(g.size) + '</span></div>');
+    }
+    if (g.length) {
+      const measure = g.length.label && g.length.label !== "身长" ? g.length.label : "身长";
+      cells.push('<div class="gcell"><span class="gk">' + escapeHtml(measure) + '</span><span class="gv">约 ' + escapeHtml(g.length.value) + ' ' + escapeHtml(g.length.unit) + '</span></div>');
+    }
+    if (g.weight) {
+      cells.push('<div class="gcell"><span class="gk">体重</span><span class="gv">约 ' + escapeHtml(g.weight.value) + ' ' + escapeHtml(g.weight.unit) + '</span></div>');
+    }
+    body = '<div class="growdata compact">' + cells.join("") + '</div>';
+  }
+  return '<div class="chg growthsec">' +
+    '<div class="ch"><span class="cl c-growth">' + ICONS.growth + '发育数据</span><span class="cr">仅供参考</span></div>' +
+    body +
+    '</div>';
+}
+
+function dietCard(week) {
+  const d = getDiet(week);
+  if (!d) return "";
+  return '<section class="card dietcard">' +
+    '<div class="ch"><span class="cl c-diet">' + ICONS.diet + '饮食建议</span><span class="cr">' + escapeHtml(d.label) + '</span></div>' +
+    '<ul class="dietlist">' + d.items.map((it) => '<li>' + escapeHtml(it.text) + '</li>').join("") + '</ul>' +
+    '<p class="gnote ref">一般饮食建议，不替代医生或营养指导。</p>' +
+    '</section>';
+}
+
+function growthSourceCard(week) {
+  const g = getGrowth(week);
+  if (!g) return "";
+  const summary = g.available
+    ? [g.size, g.length ? g.length.label + '约 ' + g.length.value + ' ' + g.length.unit : '', g.weight ? '体重约 ' + g.weight.value + ' ' + g.weight.unit : ''].filter(Boolean).join('，')
+    : '暂无该周发育数据';
+  return '<section class="card">' +
+    '<div class="ch"><span class="cl c-growth">' + ICONS.growth + '发育数据</span></div>' +
+    '<article class="sitem"><h2>' + escapeHtml(summary) + '</h2><p>' + escapeHtml(g.sourceDetail) + '</p>' + sourceLinks(g) + '</article>' +
+    '</section>';
+}
+
+function dietSourceCard(week) {
+  const d = getDiet(week);
+  if (!d) return "";
+  return '<section class="card">' +
+    '<div class="ch"><span class="cl c-diet">' + ICONS.diet + '饮食建议</span><span class="cr">' + escapeHtml(d.range) + '</span></div>' +
+    d.items.map((it) => '<article class="sitem"><h2>' + escapeHtml(it.text) + '</h2><p>' + escapeHtml(it.detail) + '</p>' + sourceLinks(it) + '</article>').join("") +
+    '</section>';
 }
 
 function renderTodoList(todos, sourceRoute) {
@@ -281,6 +339,7 @@ function renderHome() {
         <div class="ch"><span class="cl c-baby">${ICONS.baby}宝宝变化</span></div>
         <div class="nb">${content.baby.lines.map((l) => "<p>" + escapeHtml(l) + "</p>").join("")}</div>
       </div>
+      ${growthSection(week)}
       <div class="chg">
         <div class="ch"><span class="cl c-mom">${ICONS.mom}妈妈变化</span></div>
         <div class="nb">${momHtml}</div>
@@ -297,6 +356,7 @@ function renderHome() {
             : ""
         }
       </div>
+      ${growthSection(week)}
     </section>`;
   } else {
     changesCard = `<section class="card">
@@ -340,6 +400,7 @@ function renderHome() {
       ${todos.length ? renderTodoList(todos, "sources-home") : '<p class="empty">暂无该周说明</p>'}
     </section>
     ${changesCard}
+    ${dietCard(week)}
     <a class="card urow" href="#" data-go="urgent">
       <span class="cl warn c-urgent">${ICONS.urgent}需要尽快就医的情况</span>
       ${ICONS.chevRight}
@@ -373,6 +434,7 @@ function renderBrowse() {
             : ""
         }
       </div>
+      ${growthSection(week)}
     </section>`;
   } else if (content && !content.combined) {
     changesCard = `<section class="card changes">
@@ -380,6 +442,7 @@ function renderBrowse() {
         <div class="ch"><span class="cl c-baby">${ICONS.baby}宝宝变化</span></div>
         <div class="nb">${content.baby.lines.map((l) => "<p>" + escapeHtml(l) + "</p>").join("")}</div>
       </div>
+      ${growthSection(week)}
       <div class="chg">
         <div class="ch"><span class="cl c-mom">${ICONS.mom}妈妈变化</span></div>
         <div class="nb">${content.mom.lines.map((l) => "<p>" + escapeHtml(l) + "</p>").join("")}</div>
@@ -424,6 +487,7 @@ function renderBrowse() {
       ${todos.length ? renderTodoList(todos, "sources-other") : '<p class="empty">暂无该周说明</p>'}
     </section>
     ${changesCard}
+    ${dietCard(week)}
     <a class="card urow" href="#" data-go="urgent">
       <span class="cl warn c-urgent">${ICONS.urgent}需要尽快就医的情况</span>
       ${ICONS.chevRight}
@@ -720,7 +784,8 @@ function renderSourcesHome() {
         .join("")}
     </section>
     <section class="card">
-      <div class="ch"><span class="cl c-baby">${ICONS.baby}<span class="c-baby">宝宝变化</span> <span class="c-sep">·</span> <span class="c-mom">妈妈变化</span></span></div>
+      <div class="ch"><span class="cl c-baby">${ICONS.baby}<span class="c-baby">宝宝变化</span> <span class="c-sep">·</span> <span class="c-mom">妈妈变化</span></span>
+      </div>
       <article class="sitem"><h2>${escapeHtml(content.combined.sourceTitle)}</h2><p>${escapeHtml(content.combined.sourceDetail)}</p>${sourceLinks(content.combined)}</article>
       ${
         content.combined.pending
@@ -756,6 +821,8 @@ function renderSourcesHome() {
       <div class="srcweek"><span>孕</span><b>${week}</b><span>周</span></div>
     </section>
     ${body}
+    ${growthSourceCard(week)}
+    ${dietSourceCard(week)}
     <p class="fine left">以上为一般健康提醒，不能替代医生诊断或医嘱。<br>具体安排请以医生建议为准。<br>产检时间表以国内来源为准；WHO 建议仅作营养等一般说明的补充，不另列其 8 次产检日程。</p>
   </main>`;
 }
@@ -815,6 +882,8 @@ function renderSourcesOther() {
       <div class="srcweek"><span>孕</span><b>${week}</b><span>周</span></div>
     </section>
     ${body}
+    ${growthSourceCard(week)}
+    ${dietSourceCard(week)}
     <p class="fine left">以上为一般健康提醒，不能替代医生诊断或医嘱。<br>具体安排请以医生建议为准。<br>产检时间表以国内来源为准；WHO 建议仅作营养等一般说明的补充，不另列其 8 次产检日程。</p>
   </main>`;
 }

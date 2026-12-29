@@ -484,3 +484,118 @@ button, a, .navitem, .step, .segbtn, .toggle, .timechip, .iconbtn {
 .picker { min-height: 28px; }
 .timefield { display: inline-flex; align-items: center; justify-content: center; }
 .slink + .slink { margin-left: 12px; }
+
+/* 发育数据与饮食建议 */
+:root{
+  --c-growth:#3F7F78;
+  --c-diet:#9A6A2F;
+}
+#app .c-growth{color:var(--c-growth)}
+#app .c-diet{color:var(--c-diet)}
+.changes .growthsec,
+.card > .growthsec{
+  margin-top:10px;
+  padding-top:10px;
+  border-top:1px solid var(--hair);
+}
+.changes .growthsec + .chg{
+  margin-top:10px;
+  padding-top:10px;
+  border-top:1px solid var(--hair);
+}
+.growdata{margin-top:6px}
+.growrow{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:12px;
+  padding:5px 0;
+}
+.growrow .gk{
+  flex:none;
+  font-size:15px;
+  color:var(--ink2);
+}
+.growrow .gv{
+  text-align:right;
+  font-size:16px;
+  font-weight:620;
+  color:var(--ink);
+}
+.gmeasure{
+  display:inline-block;
+  margin-left:6px;
+  padding:1px 7px;
+  border-radius:6px;
+  background:#E5F2F0;
+  color:var(--c-growth);
+  font-size:12px;
+  font-weight:680;
+  vertical-align:1px;
+}
+.gnote{
+  margin-top:2px;
+  font-size:13px;
+  line-height:1.45;
+  color:var(--muted);
+}
+.gnote.ref{margin-top:6px}
+.dietlist{
+  list-style:none;
+  margin-top:6px;
+}
+.dietlist li{
+  position:relative;
+  padding-left:14px;
+  font-size:16px;
+  line-height:1.5;
+  color:var(--ink);
+}
+.dietlist li + li{margin-top:6px}
+.dietlist li::before{
+  content:"";
+  position:absolute;
+  left:0;
+  top:.62em;
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:#D8B98A;
+}
+.dietcard .cr{font-size:13px;color:var(--muted);font-weight:600}
+
+.growdata.compact{
+  display:flex;
+  gap:8px;
+  margin-top:8px;
+}
+.growdata.compact .gcell{
+  flex:1;
+  min-width:0;
+  background:#F6F8F8;
+  border-radius:12px;
+  padding:8px 10px 9px;
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+}
+.growdata.compact .gk{
+  font-size:12px;
+  color:var(--muted);
+  font-weight:600;
+}
+.growdata.compact .gv{
+  font-size:16px;
+  font-weight:680;
+  color:var(--ink);
+  line-height:1.3;
+}
+.growthsec .cr{
+  font-size:12px;
+  color:var(--muted);
+  font-weight:600;
+}
+.dietcard .dietlist{margin-top:4px}
+.dietcard .dietlist li{font-size:15px;line-height:1.45}
+.dietcard .dietlist li + li{margin-top:4px}
+.dietcard .gnote.ref{margin-top:8px}
