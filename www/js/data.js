@@ -1,4 +1,5 @@
 import { EXTRA_SOURCE_LINKS } from "./growth-diet.js";
+import { SYMPTOM_SOURCE_LINKS } from "./symptoms.js";
 /** Weekly content. Weeks 20 and 25 keep the confirmed design wording. Other weeks use checkable public sources. */
 
 export const SOURCE_LINKS = Object.assign({
@@ -187,7 +188,7 @@ export const SOURCE_LINKS = Object.assign({
     title: "WHO《WHO recommendations on antenatal care for a positive pregnancy experience》",
     url: "https://www.who.int/publications/i/item/9789241549912",
   },
-}, EXTRA_SOURCE_LINKS);
+}, EXTRA_SOURCE_LINKS, SYMPTOM_SOURCE_LINKS);
 
 /**
  * Content keyed by pregnancy week number (0–42).

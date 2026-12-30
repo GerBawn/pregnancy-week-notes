@@ -12,6 +12,7 @@ import {
 } from "./gestation.js";
 import { getWeekContent, URGENT_ITEMS, SOURCE_LINKS } from "./data.js";
 import { getGrowth, getDiet } from "./growth-diet.js";
+import { getSymptoms, getSymptom } from "./symptoms.js";
 import { loadState, saveState, defaultReminders, uid } from "./storage.js";
 import {
   notificationSupported,
@@ -289,6 +290,34 @@ function dietSourceCard(week) {
     '</section>';
 }
 
+function symptomsCard(week, from) {
+  const s = getSymptoms(week);
+  if (!s || !s.items.length) return "";
+  const fromAttr = from ? ' data-from="' + escapeHtml(from) + '"' : "";
+  return '<section class="card symptomcard">' +
+    '<div class="ch"><span class="cl c-symptom">' + ICONS.symptom + '常见不适</span><span class="cr">' + escapeHtml(s.label) + '</span></div>' +
+    '<ul class="symlist">' +
+    s.items.map((it) =>
+      '<li><a href="#" data-go="symptom" data-id="' + escapeHtml(it.id) + '" data-week="' + escapeHtml(week) + '"' + fromAttr + '>' +
+      '<span>' + escapeHtml(it.name) + '</span>' + ICONS.chevRight +
+      '</a></li>'
+    ).join("") +
+    '</ul>' +
+    '<p class="gnote ref">一般生活护理建议，不替代医生诊断。</p>' +
+    '</section>';
+}
+
+function symptomSourceCard(week) {
+  const s = getSymptoms(week);
+  if (!s || !s.items.length) return "";
+  return '<section class="card">' +
+    '<div class="ch"><span class="cl c-symptom">' + ICONS.symptom + '常见不适</span><span class="cr">' + escapeHtml(s.range) + '</span></div>' +
+    s.items.map((it) =>
+      '<article class="sitem"><h2>' + escapeHtml(it.name) + '</h2><p>' + escapeHtml(it.detail) + '</p>' + sourceLinks(it) + '</article>'
+    ).join("") +
+    '</section>';
+}
+
 function renderTodoList(todos, sourceRoute) {
   if (!todos || !todos.length) {
     return `<p class="empty">暂无该周说明</p>`;
@@ -401,6 +430,7 @@ function renderHome() {
     </section>
     ${changesCard}
     ${dietCard(week)}
+    ${symptomsCard(week, "home")}
     <a class="card urow" href="#" data-go="urgent">
       <span class="cl warn c-urgent">${ICONS.urgent}需要尽快就医的情况</span>
       ${ICONS.chevRight}
@@ -488,6 +518,7 @@ function renderBrowse() {
     </section>
     ${changesCard}
     ${dietCard(week)}
+    ${symptomsCard(week, "browse")}
     <a class="card urow" href="#" data-go="urgent">
       <span class="cl warn c-urgent">${ICONS.urgent}需要尽快就医的情况</span>
       ${ICONS.chevRight}
@@ -823,6 +854,7 @@ function renderSourcesHome() {
     ${body}
     ${growthSourceCard(week)}
     ${dietSourceCard(week)}
+    ${symptomSourceCard(week)}
     <p class="fine left">以上为一般健康提醒，不能替代医生诊断或医嘱。<br>具体安排请以医生建议为准。<br>产检时间表以国内来源为准；WHO 建议仅作营养等一般说明的补充，不另列其 8 次产检日程。</p>
   </main>`;
 }
@@ -884,6 +916,7 @@ function renderSourcesOther() {
     ${body}
     ${growthSourceCard(week)}
     ${dietSourceCard(week)}
+    ${symptomSourceCard(week)}
     <p class="fine left">以上为一般健康提醒，不能替代医生诊断或医嘱。<br>具体安排请以医生建议为准。<br>产检时间表以国内来源为准；WHO 建议仅作营养等一般说明的补充，不另列其 8 次产检日程。</p>
   </main>`;
 }
@@ -903,9 +936,48 @@ function renderSourcesUrgent() {
   </main>`;
 }
 
+
+function renderSymptomDetail() {
+  const id = state.route.params.id;
+  const week = Number(state.route.params.week);
+  const from = state.route.params.from || "home";
+  const item = getSymptom(id);
+  const stage = getSymptoms(Number.isFinite(week) ? week : gestation().weeks);
+  const backGo = from === "browse" ? "browse" : "home";
+  const backWeek = from === "browse" && Number.isFinite(week) ? week : null;
+  if (!item) {
+    return `${topBack(backGo, false, backWeek)}
+  <main class="content symptompage">
+    <h1 class="lt">常见不适</h1>
+    <section class="card"><p class="empty">未找到该症状说明</p></section>
+  </main>`;
+  }
+  return `${topBack(backGo, false, backWeek)}
+  <main class="content symptompage sources">
+    <h1 class="lt">${escapeHtml(item.name)}</h1>
+    <section class="card">
+      <div class="ch"><span class="cl c-symptom">${ICONS.symptom}常见不适</span>
+        <span class="cr">${escapeHtml(stage ? stage.label : "")}</span></div>
+      <p class="stagetag">${escapeHtml(stage ? stage.range : "")}</p>
+      <div class="block"><h2>常见阶段</h2><p class="when">${escapeHtml(item.when)}</p></div>
+      <div class="block"><h2>可以尝试的缓解办法</h2>
+        <ul class="rlist">${item.relief.map((t) => `<li>${escapeHtml(t)}</li>`).join("")}</ul>
+      </div>
+      <div class="block"><h2>什么情况需要就医</h2>
+        <ul class="klist">${item.seek.map((t) => `<li>${escapeHtml(t)}</li>`).join("")}</ul>
+      </div>
+      <div class="block"><h2>来源说明</h2>
+        <p class="when">${escapeHtml(item.detail)}</p>
+        ${sourceLinks(item)}
+      </div>
+      <p class="gnote ref">一般生活护理建议，不能替代医生诊断或医嘱。</p>
+    </section>
+  </main>`;
+}
+
 function render() {
   const name = state.route.name;
-  const noNav = ["setup", "setup-edit", "urgent", "add-appointment", "edit-appointment", "sources-home", "sources-other", "sources-urgent"].includes(name);
+  const noNav = ["setup", "setup-edit", "urgent", "add-appointment", "edit-appointment", "sources-home", "sources-other", "sources-urgent", "symptom"].includes(name);
   app.classList.toggle("page-no-nav", noNav);
 
   let html = "";
@@ -943,6 +1015,9 @@ function render() {
       break;
     case "sources-urgent":
       html = renderSourcesUrgent();
+      break;
+    case "symptom":
+      html = renderSymptomDetail();
       break;
     default:
       html = renderHome();
@@ -1022,7 +1097,12 @@ function bind() {
       const w = t.getAttribute("data-week");
       navigate("sources-other", { week: w != null ? Number(w) : state.route.params.week });
     } else if (go === "sources-urgent") navigate("sources-urgent", { ...state.route.params });
-    else if (go === "setup") navigate("setup");
+    else if (go === "symptom") {
+      const id = t.getAttribute("data-id");
+      const w = t.getAttribute("data-week");
+      const from = t.getAttribute("data-from") || (state.route.name === "browse" ? "browse" : "home");
+      navigate("symptom", { id, week: w != null ? Number(w) : state.route.params.week, from });
+    } else if (go === "setup") navigate("setup");
 
     if (action === "setup-mode") {
       state.setupMode = t.getAttribute("data-mode");

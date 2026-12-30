@@ -489,9 +489,11 @@ button, a, .navitem, .step, .segbtn, .toggle, .timechip, .iconbtn {
 :root{
   --c-growth:#3F7F78;
   --c-diet:#9A6A2F;
+  --c-symptom:#6A5B8C;
 }
 #app .c-growth{color:var(--c-growth)}
 #app .c-diet{color:var(--c-diet)}
+#app .c-symptom{color:var(--c-symptom)}
 .changes .growthsec,
 .card > .growthsec{
   margin-top:10px;
@@ -599,3 +601,81 @@ button, a, .navitem, .step, .segbtn, .toggle, .timechip, .iconbtn {
 .dietcard .dietlist li{font-size:15px;line-height:1.45}
 .dietcard .dietlist li + li{margin-top:4px}
 .dietcard .gnote.ref{margin-top:8px}
+
+
+/* 常见不适 */
+.symptomcard .symlist{
+  list-style:none;
+  margin:2px 0 0;
+  padding:0;
+}
+.symptomcard .symlist li + li{
+  border-top:1px solid var(--hair);
+}
+.symptomcard .symlist a{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  padding:10px 0;
+  font-size:15px;
+  font-weight:600;
+  color:var(--ink);
+}
+.symptomcard .symlist .icon{
+  width:18px;
+  height:18px;
+  color:var(--chev);
+  stroke:currentColor;
+  fill:none;
+}
+.symptomcard .gnote.ref{margin-top:4px}
+.symptompage .block{margin-top:14px}
+.symptompage .block h2{
+  font-size:13px;
+  font-weight:700;
+  color:var(--muted);
+  margin-bottom:8px;
+  letter-spacing:.02em;
+}
+.symptompage .rlist,
+.symptompage .klist{
+  list-style:none;
+  padding:0;
+  margin:0;
+}
+.symptompage .rlist li,
+.symptompage .klist li{
+  position:relative;
+  padding-left:14px;
+  font-size:15px;
+  line-height:1.5;
+  color:var(--ink);
+}
+.symptompage .rlist li + li,
+.symptompage .klist li + li{margin-top:8px}
+.symptompage .rlist li::before,
+.symptompage .klist li::before{
+  content:"";
+  position:absolute;
+  left:0;
+  top:.62em;
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:var(--c-symptom);
+  opacity:.55;
+}
+.symptompage .when{
+  font-size:15px;
+  line-height:1.5;
+  color:var(--ink2);
+  margin-top:4px;
+}
+.symptompage .stagetag{
+  display:inline-block;
+  margin-top:2px;
+  font-size:13px;
+  font-weight:650;
+  color:var(--c-symptom);
+}
