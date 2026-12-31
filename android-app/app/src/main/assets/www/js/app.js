@@ -13,7 +13,18 @@ import {
 import { getWeekContent, URGENT_ITEMS, SOURCE_LINKS } from "./data.js";
 import { getGrowth, getDiet } from "./growth-diet.js";
 import { getSymptoms, getSymptom } from "./symptoms.js";
-import { loadState, saveState, defaultReminders, uid } from "./storage.js";
+import { loadState, saveState, defaultReminders, defaultAgent, uid } from "./storage.js";
+import { deleteNoteImage, pickNoteImage } from "./native.js";
+import { generateWeekTip, runAssistantChat, fetchModels, hasModelKey, notesFingerprint } from "./agent.js";
+import {
+  renderTipCard,
+  renderRecentNotesCard,
+  renderNotesPage,
+  renderNoteEdit,
+  renderAssistant,
+  renderAgentSettings,
+  renderModelPicker,
+} from "./assistant-ui.js";
 import {
   notificationSupported,
   ensurePermission,
@@ -46,6 +57,15 @@ const state = {
   form: { date: "", time: "10:00", note: "" },
   confirmDelete: false,
   update: null,
+  notes: [],
+  agent: defaultAgent(),
+  tipCache: null,
+  tipBusy: false,
+  chat: [],
+  chatBusy: false,
+  noteForm: null,
+  modelsBusy: false,
+  modelsError: null,
 };
 
 function hydrate() {
@@ -54,6 +74,10 @@ function hydrate() {
     state.setup = saved.setup;
     state.appointments = saved.appointments;
     state.reminders = saved.reminders;
+    state.notes = saved.notes || [];
+    state.agent = { ...defaultAgent(), ...(saved.agent || {}) };
+    state.tipCache = saved.tipCache || null;
+    state.chat = saved.chat || [];
     if (saved.setup) {
       state.setupMode = saved.setup.mode || "lmp";
       state.setupLmp = saved.setup.lmp || "";
@@ -67,6 +91,10 @@ function persist() {
     setup: state.setup,
     appointments: state.appointments,
     reminders: state.reminders,
+    notes: state.notes,
+    agent: state.agent,
+    tipCache: state.tipCache,
+    chat: state.chat,
   });
   try {
     scheduleNativeReminders({
@@ -110,7 +138,7 @@ function handleAndroidBack() {
   }
 
   const name = state.route.name;
-  if (["home", "appointments", "reminders", "setup"].includes(name)) {
+  if (["home", "appointments", "assistant", "reminders", "setup"].includes(name)) {
     return false;
   }
 
@@ -150,6 +178,9 @@ function navBar(active) {
     </button>
     <button type="button" class="navitem ${active === "appointments" ? "on" : ""}" data-go="appointments">
       <span class="navind">${ICONS.navAppt}</span><span>产检</span>
+    </button>
+    <button type="button" class="navitem ${active === "assistant" ? "on" : ""}" data-go="assistant">
+      <span class="navind">${ICONS.navAssistant}</span><span>助手</span>
     </button>
     <button type="button" class="navitem ${active === "reminders" ? "on" : ""}" data-go="reminders">
       <span class="navind">${ICONS.navRemind}${updateDot()}</span><span>提醒</span>
@@ -487,6 +518,8 @@ function renderHome() {
       <div class="cfoot"><span>预产期　<b>${formatCNDate(g.edd)}</b></span><span>今天 ${formatCNDate(today(), { withYear: false })}</span></div>
     </section>
     ${nextCard}
+    ${renderTipCard(state, state.tipBusy)}
+    ${renderRecentNotesCard(state.notes)}
     <section class="card">
       <div class="ch">
         <span class="cl c-todo">${ICONS.todo}${todoLabel}</span>
@@ -1104,7 +1137,9 @@ function renderSymptomDetail() {
 
 function render() {
   const name = state.route.name;
-  const noNav = ["setup", "setup-edit", "urgent", "add-appointment", "edit-appointment", "sources-home", "sources-other", "sources-urgent", "symptom"].includes(name);
+  const noNav = ["setup", "setup-edit", "urgent", "add-appointment", "edit-appointment", "sources-home", "sources-other", "sources-urgent", "symptom", "notes", "note-edit", "agent-settings", "model-picker"].includes(name);
+  const assistantLayout = name === "assistant";
+  app.classList.toggle("page-assistant", assistantLayout);
   app.classList.toggle("page-no-nav", noNav);
 
   let html = "";
@@ -1146,10 +1181,29 @@ function render() {
     case "symptom":
       html = renderSymptomDetail();
       break;
+    case "notes":
+      html = renderNotesPage(state);
+      break;
+    case "note-edit":
+      html = renderNoteEdit(state);
+      break;
+    case "assistant":
+      html = renderAssistant(state) + navBar("assistant");
+      break;
+    case "agent-settings":
+      html = renderAgentSettings(state);
+      break;
+    case "model-picker":
+      html = renderModelPicker(state);
+      break;
     default:
       html = renderHome();
   }
   app.innerHTML = html;
+  if (name === "assistant") {
+    const sc = app.querySelector("#chatscroll");
+    if (sc) sc.scrollTop = sc.scrollHeight;
+  }
 }
 
 function onStart() {
@@ -1191,7 +1245,29 @@ function bind() {
 
     if (go === "home") navigate("home");
     else if (go === "appointments") navigate("appointments");
+    else if (go === "assistant") navigate("assistant");
     else if (go === "reminders") navigate("reminders");
+    else if (go === "notes") navigate("notes");
+    else if (go === "note-edit") {
+      const id = t.getAttribute("data-id");
+      if (id) {
+        const n = state.notes.find((x) => x.id === id);
+        if (!n) return;
+        state.noteForm = {
+          id: n.id,
+          date: n.date,
+          text: n.text || "",
+          images: (n.images || []).map((img) => ({ ...img })),
+        };
+      } else {
+        state.noteForm = { id: null, date: formatYMD(today()), text: "", images: [] };
+      }
+      state.confirmDelete = false;
+      navigate("note-edit");
+    } else if (go === "agent-settings") {
+      state.modelsError = null;
+      navigate("agent-settings");
+    } else if (go === "model-picker") navigate("model-picker");
     else if (go === "browse") {
       const w = t.getAttribute("data-week");
       navigate("browse", { week: w != null ? Number(w) : gestation().weeks });
@@ -1286,12 +1362,80 @@ function bind() {
       } else {
         ensurePermission().then(() => render());
       }
+    } else if (action === "refresh-tip") {
+      maybeGenerateTip({ force: true });
+    } else if (action === "note-add-image") {
+      addNoteImage(false);
+    } else if (action === "note-add-camera") {
+      addNoteImage(true);
+    } else if (action === "note-remove-image") {
+      const idx = Number(t.getAttribute("data-idx"));
+      if (state.noteForm && Array.isArray(state.noteForm.images)) {
+        const [removed] = state.noteForm.images.splice(idx, 1);
+        // Only delete file immediately if it was newly added in this edit session without save? Keep until save/delete note.
+        state.noteForm._removed = state.noteForm._removed || [];
+        if (removed) state.noteForm._removed.push(removed);
+        render();
+      }
+    } else if (action === "note-save") {
+      saveNoteForm();
+    } else if (action === "note-ask-delete") {
+      state.confirmDelete = true;
+      render();
+    } else if (action === "note-confirm-delete") {
+      deleteCurrentNote();
+    } else if (action === "agent-provider") {
+      const p = t.getAttribute("data-provider");
+      if (p === "openai" || p === "opencode-go") {
+        state.agent.provider = p;
+        state.agent.modelId = "";
+        state.agent.reasoningEffort = "";
+        state.agent.modelsCache = [];
+        state.modelsError = null;
+        persist();
+        render();
+      }
+    } else if (action === "fetch-models") {
+      doFetchModels();
+    } else if (action === "pick-model") {
+      const id = t.getAttribute("data-id");
+      const m = (state.agent.modelsCache || []).find((x) => x.id === id);
+      if (m) {
+        state.agent.modelId = m.id;
+        if (m.supportsThinking && m.efforts?.length) {
+          if (!m.efforts.includes(state.agent.reasoningEffort)) {
+            state.agent.reasoningEffort = m.efforts.includes("medium")
+              ? "medium"
+              : m.efforts[Math.floor(m.efforts.length / 2)];
+          }
+        } else {
+          state.agent.reasoningEffort = "";
+        }
+        persist();
+        navigate("agent-settings");
+      }
+    } else if (action === "agent-effort") {
+      const e = t.getAttribute("data-effort");
+      state.agent.reasoningEffort = e || "";
+      persist();
+      render();
     }
+  });
+
+  app.addEventListener("submit", (e) => {
+    const form = e.target.closest("form[data-action='chat-send']");
+    if (!form) return;
+    e.preventDefault();
+    const input = form.querySelector('input[name="chat-input"]');
+    const text = input ? String(input.value || "").trim() : "";
+    if (!text || state.chatBusy) return;
+    if (input) input.value = "";
+    sendChat(text);
   });
 
   app.addEventListener("change", (e) => {
     const el = e.target;
-    if (!(el instanceof HTMLInputElement)) return;
+    if (!(el instanceof HTMLInputElement) && !(el instanceof HTMLTextAreaElement)) return;
     if (el.name === "setup-lmp") {
       state.setupLmp = el.value;
       if (el.value) state.setupEdd = formatYMD(eddFromLmp(el.value));
@@ -1311,6 +1455,15 @@ function bind() {
     } else if (el.name === "weeklyTime" || el.name === "apptEveTime" || el.name === "apptDayTime") {
       state.reminders[el.name] = el.value;
       persist();
+    } else if (el.name === "note-date") {
+      if (state.noteForm) state.noteForm.date = el.value;
+    } else if (el.name === "agent-key") {
+      if (state.agent.provider === "opencode-go") state.agent.opencodeGoApiKey = el.value;
+      else state.agent.openaiApiKey = el.value;
+      persist();
+    } else if (el.name === "tavily-key") {
+      state.agent.tavilyApiKey = el.value;
+      persist();
     }
   });
 
@@ -1318,8 +1471,198 @@ function bind() {
     const el = e.target;
     if (el instanceof HTMLInputElement && el.name === "note") {
       state.form.note = el.value;
+    } else if (el instanceof HTMLTextAreaElement && el.name === "note-text") {
+      if (state.noteForm) state.noteForm.text = el.value;
+    } else if (el instanceof HTMLInputElement && el.name === "agent-key") {
+      if (state.agent.provider === "opencode-go") state.agent.opencodeGoApiKey = el.value;
+      else state.agent.openaiApiKey = el.value;
+    } else if (el instanceof HTMLInputElement && el.name === "tavily-key") {
+      state.agent.tavilyApiKey = el.value;
     }
   });
+}
+
+function agentContext() {
+  return {
+    setup: state.setup,
+    appointments: state.appointments,
+    notes: state.notes,
+    agent: state.agent,
+    tipCache: state.tipCache,
+    gestation,
+  };
+}
+
+async function maybeGenerateTip({ force = false } = {}) {
+  if (!state.setup) return;
+  if (!hasModelKey(state.agent) || !state.agent.modelId) return;
+  const g = gestation();
+  if (!g) return;
+  const fp = notesFingerprint(state.notes);
+  if (
+    !force &&
+    state.tipCache &&
+    state.tipCache.week === g.weeks &&
+    state.tipCache.notesFingerprint === fp &&
+    state.tipCache.text
+  ) {
+    return;
+  }
+  if (state.tipBusy) return;
+  state.tipBusy = true;
+  if (state.route.name === "home") render();
+  try {
+    const result = await generateWeekTip(agentContext());
+    if (result.ok) {
+      if (result.tipCache) state.tipCache = result.tipCache;
+      else if (!result.cached) {
+        state.tipCache = {
+          week: g.weeks,
+          notesFingerprint: fp,
+          text: result.text,
+          at: Date.now(),
+        };
+      }
+      persist();
+    }
+  } catch (e) {
+    console.info("[tip]", e?.message || e);
+  } finally {
+    state.tipBusy = false;
+    if (state.route.name === "home") render();
+  }
+}
+
+async function addNoteImage(fromCamera) {
+  if (!state.noteForm) return;
+  if ((state.noteForm.images || []).length >= 3) return;
+  try {
+    const img = await pickNoteImage({ fromCamera: !!fromCamera });
+    if (!img) return;
+    state.noteForm.images = state.noteForm.images || [];
+    state.noteForm.images.push(img);
+    render();
+  } catch (e) {
+    state.toast = e?.message || "添加图片失败";
+    render();
+  }
+}
+
+async function saveNoteForm() {
+  const f = state.noteForm;
+  if (!f || !f.date) return;
+  const now = new Date().toISOString();
+  if (f.id) {
+    const n = state.notes.find((x) => x.id === f.id);
+    if (n) {
+      n.date = f.date;
+      n.text = (f.text || "").trim();
+      n.images = f.images || [];
+      n.updatedAt = now;
+    }
+  } else {
+    state.notes.push({
+      id: uid(),
+      date: f.date,
+      text: (f.text || "").trim(),
+      images: f.images || [],
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+  // delete removed images from disk
+  for (const img of f._removed || []) {
+    try {
+      await deleteNoteImage(img.path);
+    } catch (_) {}
+  }
+  persist();
+  state.confirmDelete = false;
+  navigate("notes");
+  maybeGenerateTip({ force: true });
+}
+
+async function deleteCurrentNote() {
+  const f = state.noteForm;
+  if (!f?.id) return;
+  const n = state.notes.find((x) => x.id === f.id);
+  state.notes = state.notes.filter((x) => x.id !== f.id);
+  const imgs = [...(n?.images || []), ...(f.images || []), ...(f._removed || [])];
+  const seen = new Set();
+  for (const img of imgs) {
+    const p = img?.path;
+    if (!p || seen.has(p)) continue;
+    seen.add(p);
+    try {
+      await deleteNoteImage(p);
+    } catch (_) {}
+  }
+  persist();
+  state.confirmDelete = false;
+  state.noteForm = null;
+  navigate("notes");
+  maybeGenerateTip({ force: true });
+}
+
+async function doFetchModels() {
+  state.modelsBusy = true;
+  state.modelsError = null;
+  persist();
+  render();
+  try {
+    // persist key from input if focused
+    const keyInput = app.querySelector('input[name="agent-key"]');
+    if (keyInput) {
+      if (state.agent.provider === "opencode-go") state.agent.opencodeGoApiKey = keyInput.value;
+      else state.agent.openaiApiKey = keyInput.value;
+    }
+    const list = await fetchModels(state.agent);
+    state.agent.modelsCache = list;
+    state.agent.modelsCachedAt = Date.now();
+    state.agent.modelsProvider = state.agent.provider;
+    if (state.agent.modelId && !list.find((m) => m.id === state.agent.modelId)) {
+      state.agent.modelId = "";
+      state.agent.reasoningEffort = "";
+    }
+    persist();
+    if (!list.length) state.modelsError = "没有可用的对话模型";
+  } catch (e) {
+    state.modelsError = e?.message || "拉取模型失败";
+  } finally {
+    state.modelsBusy = false;
+    render();
+  }
+}
+
+async function sendChat(text) {
+  state.chat.push({ role: "user", content: text, at: Date.now() });
+  state.chatBusy = true;
+  persist();
+  render();
+  try {
+    const history = state.chat
+      .slice(0, -1)
+      .filter((m) => m.role === "user" || m.role === "assistant")
+      .map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content || "" }));
+    const result = await runAssistantChat(agentContext(), text, { history, allowSearch: true });
+    state.chat.push({
+      role: "assistant",
+      content: result.content || "",
+      citations: result.citations || [],
+      usedNotes: result.usedNotes || [],
+      at: Date.now(),
+    });
+  } catch (e) {
+    state.chat.push({
+      role: "assistant",
+      content: e?.message || "暂时无法回答",
+      at: Date.now(),
+    });
+  } finally {
+    state.chatBusy = false;
+    persist();
+    render();
+  }
 }
 
 function tickReminders() {
@@ -1357,10 +1700,17 @@ export function boot() {
   hydrate();
   bind();
   if (!state.setup) navigate("setup");
-  else navigate("home");
+  else {
+    navigate("home");
+    maybeGenerateTip();
+  }
   setInterval(tickReminders, 30000);
   tickReminders();
 }
+
+window.onAppForeground = function () {
+  maybeGenerateTip();
+};
 
 window.onNativeUpdateState = function () {
   const next = readUpdateState();
