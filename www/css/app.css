@@ -679,3 +679,149 @@ button, a, .navitem, .step, .segbtn, .toggle, .timechip, .iconbtn {
   font-weight:650;
   color:var(--c-symptom);
 }
+
+/* 应用更新 */
+.navind{position:relative;display:inline-flex}
+.updot{
+  position:absolute;
+  top:-2px;
+  right:-5px;
+  width:9px;
+  height:9px;
+  border-radius:50%;
+  background:#E0524A;
+  box-shadow:0 0 0 2px #fff;
+}
+.updatehint{
+  position:absolute;
+  left:28px;
+  right:28px;
+  bottom:96px;
+  z-index:5;
+  display:flex;
+  align-items:center;
+  height:44px;
+  padding:0 4px 0 16px;
+  border-radius:22px;
+  background:rgba(255,255,255,.97);
+  box-shadow:0 6px 24px rgba(20,30,50,.12), 0 0 0 .5px rgba(20,30,50,.06);
+}
+.updatehint .uhtext{
+  flex:1;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  height:44px;
+  font-size:15px;
+  font-weight:600;
+  color:var(--ink);
+  text-align:left;
+}
+.updatehint .uhlink{
+  font-size:14px;
+  font-weight:650;
+  color:var(--primary-dark);
+}
+.updatehint .uhclose{
+  width:40px;
+  height:40px;
+  border-radius:50%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  color:var(--muted);
+}
+.updatehint .uhclose .icon,
+.updatehint .uhclose svg{width:18px;height:18px}
+.updatecard .uptext{
+  margin-top:8px;
+  font-size:15px;
+  line-height:1.5;
+  color:var(--ink2);
+}
+.updatecard.hasupdate .uptext{color:var(--ink);font-weight:560}
+.updatecard .upactions{
+  display:flex;
+  gap:8px;
+  margin-top:10px;
+}
+.updatecard .upbtn{
+  flex:1;
+  height:44px;
+  border-radius:14px;
+  font-size:16px;
+}
+.updatecard .btn.text.upbtn{background:var(--primary-soft)}
+
+/* 应用更新 */
+.navind{position:relative;display:inline-flex}
+.updot{
+  position:absolute;
+  top:-2px;
+  right:-5px;
+  width:9px;
+  height:9px;
+  border-radius:50%;
+  background:#E0524A;
+  box-shadow:0 0 0 2px #fff;
+}
+.updatehint{
+  position:absolute;
+  left:28px;
+  right:28px;
+  bottom:96px;
+  z-index:5;
+  display:flex;
+  align-items:center;
+  height:44px;
+  padding:0 4px 0 16px;
+  border-radius:22px;
+  background:rgba(255,255,255,.97);
+  box-shadow:0 6px 24px rgba(20,30,50,.12), 0 0 0 .5px rgba(20,30,50,.06);
+}
+.updatehint .uhtext{
+  flex:1;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  height:44px;
+  font-size:15px;
+  font-weight:600;
+  color:var(--ink);
+  text-align:left;
+}
+.updatehint .uhlink{
+  font-size:14px;
+  font-weight:650;
+  color:var(--primary-dark);
+}
+.updatehint .uhclose{
+  width:40px;
+  height:40px;
+  border-radius:50%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  color:var(--muted);
+}
+.updatehint .uhclose .icon,
+.updatehint .uhclose svg{width:18px;height:18px}
+.updatecard .uptext{
+  margin-top:8px;
+  font-size:15px;
+  line-height:1.5;
+  color:var(--ink2);
+}
+.updatecard.hasupdate .uptext{color:var(--ink);font-weight:560}
+.updatecard .upactions{
+  display:flex;
+  gap:8px;
+  margin-top:10px;
+}
+.updatecard .upbtn{
+  flex:1;
+  height:44px;
+  border-radius:14px;
+  font-size:16px;
+}
+.updatecard .btn.text.upbtn{background:var(--primary-soft)}

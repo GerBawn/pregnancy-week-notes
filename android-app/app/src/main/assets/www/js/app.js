@@ -23,6 +23,13 @@ import {
   loadFired,
   markFired,
 } from "./reminders.js";
+import {
+  updateSupported,
+  readUpdateState,
+  startUpdateCheck,
+  startUpdateDownload,
+  updateActionable,
+} from "./update.js";
 
 const app = document.getElementById("app");
 
@@ -38,6 +45,7 @@ const state = {
   editingId: null,
   form: { date: "", time: "10:00", note: "" },
   confirmDelete: false,
+  update: null,
 };
 
 function hydrate() {
@@ -144,7 +152,7 @@ function navBar(active) {
       <span class="navind">${ICONS.navAppt}</span><span>产检</span>
     </button>
     <button type="button" class="navitem ${active === "reminders" ? "on" : ""}" data-go="reminders">
-      <span class="navind">${ICONS.navRemind}</span><span>提醒</span>
+      <span class="navind">${ICONS.navRemind}${updateDot()}</span><span>提醒</span>
     </button>
   </nav>`;
 }
@@ -709,6 +717,66 @@ function renderSetup() {
   </main>`;
 }
 
+function updateDot() {
+  if (!updateActionable(state.update) || state.route.name === "reminders") return "";
+  return '<span class="updot" aria-label="有新版本"></span>';
+}
+
+function updateCard() {
+  if (!updateSupported()) return "";
+  const s = state.update || { status: "idle", currentVersion: "" };
+  const cur = escapeHtml(s.currentVersion || "");
+  const latest = escapeHtml(s.latestVersion || "");
+  let text = "";
+  let buttons = "";
+  const checkBtn = '<button type="button" class="btn text upbtn" data-action="check-update">检查更新</button>';
+  const installBtn = (label) => '<button type="button" class="btn primary upbtn" data-action="install-update">' + label + '</button>';
+  switch (s.status) {
+    case "checking":
+      text = "正在检查更新…";
+      break;
+    case "latest":
+      text = "已是最新版本。";
+      buttons = checkBtn;
+      break;
+    case "available":
+      text = "发现新版本 " + latest + "。下载后会打开系统安装界面，需要你确认安装。";
+      buttons = installBtn("下载并安装");
+      break;
+    case "downloading":
+      text = "正在下载新版本 " + latest + (s.progress >= 0 ? " · " + s.progress + "%" : "…");
+      break;
+    case "verifying":
+      text = "正在核对安装包…";
+      break;
+    case "needInstallPermission":
+      text = escapeHtml(s.message || "需要先允许「孕周手记」安装应用。");
+      buttons = installBtn("继续安装");
+      break;
+    case "installerOpened":
+      text = escapeHtml(s.message || "已打开系统安装界面，请在系统界面中确认安装。");
+      buttons = installBtn("重新打开安装界面");
+      break;
+    case "error":
+      text = escapeHtml(s.message || "更新失败，请稍后再试。");
+      buttons = (s.latestVersion && latest !== cur ? installBtn("重新下载") : "") + checkBtn;
+      break;
+    case "checkFailed":
+      text = "暂时无法检查更新，请稍后再试。";
+      buttons = checkBtn;
+      break;
+    default:
+      text = "打开应用时会自动检查是否有新版本。";
+      buttons = checkBtn;
+  }
+  const highlight = s.status === "available" ? " hasupdate" : "";
+  return '<section class="card updatecard' + highlight + '">' +
+    '<div class="ch"><span class="cl c-update">应用更新</span><span class="cr">当前版本 ' + cur + '</span></div>' +
+    '<p class="uptext">' + text + '</p>' +
+    (buttons ? '<div class="upactions">' + buttons + '</div>' : "") +
+    '</section>';
+}
+
 function toggleClass(on) {
   return on ? "toggle" : "toggle off";
 }
@@ -787,6 +855,7 @@ function renderReminders() {
           '</button>'
         : ""
     }
+      ${updateCard()}
   </main>
   ${navBar("reminders")}`;
 }
@@ -1145,6 +1214,10 @@ function bind() {
       state.confirmDelete = false;
       persist();
       navigate("appointments");
+    } else if (action === "check-update") {
+      startUpdateCheck();
+    } else if (action === "install-update") {
+      startUpdateDownload();
     } else if (action === "ask-notify") {
       if (
         window.AndroidBridge &&
@@ -1231,4 +1304,22 @@ export function boot() {
   tickReminders();
 }
 
+window.onNativeUpdateState = function () {
+  const next = readUpdateState();
+  const prev = state.update;
+  state.update = next;
+  if (prev && next && prev.status === next.status && prev.progress === next.progress &&
+      prev.latestVersion === next.latestVersion && prev.message === next.message) return;
+  const active = document.activeElement;
+  if (active && (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)) return;
+  render();
+};
+
 boot();
+
+// Check for a newer GitHub release once when the app opens. Failures stay silent.
+if (updateSupported()) {
+  state.update = readUpdateState();
+  render();
+  startUpdateCheck();
+}

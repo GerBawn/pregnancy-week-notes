@@ -26,6 +26,8 @@ import androidx.webkit.WebViewClientCompat
 class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private var backPending = false
+    lateinit var updates: UpdateManager
+        private set
 
     private val requestPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -75,6 +77,14 @@ class MainActivity : AppCompatActivity() {
         }
         webView.webChromeClient = WebChromeClient()
         webView.addJavascriptInterface(AndroidBridge(this), "AndroidBridge")
+        updates = UpdateManager(this) {
+            if (this::webView.isInitialized && !isFinishing && !isDestroyed) {
+                webView.evaluateJavascript(
+                    "window.onNativeUpdateState && window.onNativeUpdateState()",
+                    null
+                )
+            }
+        }
         webView.loadUrl("https://appassets.androidplatform.net/assets/www/index.html")
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {

@@ -57,6 +57,30 @@ class AndroidBridge(private val context: Context) {
     }
 
     @JavascriptInterface
+    fun getAppVersion(): String {
+        val activity = context as? MainActivity ?: return ""
+        return activity.updates.currentVersionName()
+    }
+
+    @JavascriptInterface
+    fun getUpdateState(): String {
+        val activity = context as? MainActivity ?: return ""
+        return activity.updates.stateJson()
+    }
+
+    @JavascriptInterface
+    fun checkForUpdate() {
+        val activity = context as? MainActivity ?: return
+        activity.updates.check()
+    }
+
+    @JavascriptInterface
+    fun downloadAndInstallUpdate() {
+        val activity = context as? MainActivity ?: return
+        activity.updates.downloadAndInstall()
+    }
+
+    @JavascriptInterface
     fun notifyNow(title: String, body: String) {
         val builder = NotificationCompat.Builder(context, ReminderScheduler.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)

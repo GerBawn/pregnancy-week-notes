@@ -36,6 +36,21 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" "platform-tools"
 
+      - name: Prepare fixed signing key
+        env:
+          PREGNANCY_KEYSTORE_BASE64: ${{ secrets.PREGNANCY_KEYSTORE_BASE64 }}
+          PREGNANCY_KEYSTORE_PASSWORD: ${{ secrets.PREGNANCY_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$PREGNANCY_KEYSTORE_BASE64" ] || [ -z "$PREGNANCY_KEYSTORE_PASSWORD" ]; then
+            echo "Fixed signing secrets are missing."
+            exit 1
+          fi
+          echo "$PREGNANCY_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/pregnancy-fixed.jks"
+          echo "PREGNANCY_KEYSTORE=$RUNNER_TEMP/pregnancy-fixed.jks" >> "$GITHUB_ENV"
+          echo "PREGNANCY_KEYSTORE_PASSWORD=$PREGNANCY_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "PREGNANCY_KEY_ALIAS=pregnancy" >> "$GITHUB_ENV"
+          echo "PREGNANCY_KEY_PASSWORD=$PREGNANCY_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+
       - name: Build debug APK
         working-directory: android-app
         run: |

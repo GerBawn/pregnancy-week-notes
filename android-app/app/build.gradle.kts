@@ -11,8 +11,24 @@ android {
         applicationId = "io.github.gerbawn.pregnancyweeknotes"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 3
+        versionName = "1.3.0"
+    }
+
+    val fixedKeystore = System.getenv("PREGNANCY_KEYSTORE")
+    val fixedStorePassword = System.getenv("PREGNANCY_KEYSTORE_PASSWORD")
+    val fixedKeyAlias = System.getenv("PREGNANCY_KEY_ALIAS") ?: "pregnancy"
+    val fixedKeyPassword = System.getenv("PREGNANCY_KEY_PASSWORD") ?: fixedStorePassword
+
+    signingConfigs {
+        create("fixed") {
+            if (!fixedKeystore.isNullOrBlank()) {
+                storeFile = file(fixedKeystore)
+                storePassword = fixedStorePassword
+                keyAlias = fixedKeyAlias
+                keyPassword = fixedKeyPassword
+            }
+        }
     }
 
     buildTypes {
@@ -22,9 +38,11 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            signingConfig = signingConfigs.getByName("fixed")
         }
         debug {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("fixed")
         }
     }
     compileOptions {
