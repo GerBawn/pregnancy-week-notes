@@ -853,7 +853,7 @@ function updateCard() {
       buttons = (s.latestVersion && latest !== cur ? installBtn("重新下载") : "") + checkBtn;
       break;
     case "checkFailed":
-      text = "暂时无法检查更新，请稍后再试。";
+      text = escapeHtml(s.message || "暂时无法检查更新：未获取到具体原因，请稍后再试。");
       buttons = checkBtn;
       break;
     default:

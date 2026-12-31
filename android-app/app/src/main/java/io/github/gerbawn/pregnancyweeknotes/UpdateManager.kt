@@ -25,10 +25,9 @@ import java.security.MessageDigest
  */
 class UpdateManager(private val context: Context, private val onChanged: () -> Unit) {
     companion object {
-        const val LATEST_URL = "https://api.github.com/repos/GerBawn/pregnancy-week-notes/releases/latest"
+        const val LATEST_URL = UpdateChecker.LATEST_URL
         const val EXPECTED_PACKAGE = "io.github.gerbawn.pregnancyweeknotes"
         private const val MAX_APK_BYTES = 200L * 1024 * 1024
-        private val ALLOWED_HOSTS = listOf("api.github.com", "github.com", "githubusercontent.com")
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -92,77 +91,53 @@ class UpdateManager(private val context: Context, private val onChanged: () -> U
         return true
     }
 
-    /** Queries the latest release. Network failures are silent: status becomes checkFailed and nothing pops up. */
+    /** Queries the API, then public GitHub release pages. Failures remain in the update card and do not pop up. */
     fun check() {
         if (status == "downloading" || status == "verifying") return
         startWork {
+            apkUrl = null
+            apkName = null
+            verifiedFile = null
+            latestVersion = ""
             set("checking")
             try {
-                val body = httpGetText(LATEST_URL)
-                val json = JSONObject(body)
-                if (json.optBoolean("draft", false) || json.optBoolean("prerelease", false)) {
-                    set("latest")
-                    return@startWork
-                }
-                val tag = json.optString("tag_name", "")
-                val version = UpdateVersions.display(tag)
-                latestVersion = version
-                if (!UpdateVersions.isNewer(tag, currentVersionName())) {
-                    apkUrl = null
-                    set("latest")
-                    return@startWork
-                }
-                val assets = json.optJSONArray("assets")
-                var foundUrl: String? = null
-                var foundName: String? = null
-                val expected = "pregnancy-week-notes-$version.apk"
-                val legacy = "pregnancy-week-notes-$version-debug.apk"
-                if (assets != null) {
-                    for (i in 0 until assets.length()) {
-                        val a = assets.getJSONObject(i)
-                        val name = a.optString("name", "")
-                        if (name == expected) {
-                            foundUrl = a.optString("browser_download_url", "")
-                            foundName = name
-                            break
-                        }
+                val result = UpdateChecker(::parseApi).check(currentVersionName())
+                latestVersion = result.version
+                when (result.kind) {
+                    CheckKind.LATEST -> set("latest")
+                    CheckKind.AVAILABLE -> {
+                        apkUrl = result.asset?.url
+                        apkName = result.asset?.name
+                        set("available")
                     }
-                    if (foundUrl == null) {
-                        for (i in 0 until assets.length()) {
-                            val a = assets.getJSONObject(i)
-                            val name = a.optString("name", "")
-                            if (name == legacy) {
-                                foundUrl = a.optString("browser_download_url", "")
-                                foundName = name
-                                break
-                            }
-                        }
-                    }
-                    if (foundUrl == null) {
-                        for (i in 0 until assets.length()) {
-                            val a = assets.getJSONObject(i)
-                            val name = a.optString("name", "")
-                            if (name.startsWith("pregnancy-week-notes-") && name.endsWith(".apk")) {
-                                foundUrl = a.optString("browser_download_url", "")
-                                foundName = name
-                                break
-                            }
-                        }
-                    }
+                    CheckKind.NO_APK -> set("error", result.message)
+                    CheckKind.FAILED -> set("checkFailed", result.message)
                 }
-                if (foundUrl.isNullOrEmpty() || !isAllowedUrl(foundUrl)) {
-                    apkUrl = null
-                    set("error", "新版本 " + version + " 没有可下载的安装包。")
-                    return@startWork
+            } catch (e: Exception) {
+                if (status == "checking") {
+                    set("checkFailed", "暂时无法检查更新：" + UpdateChecker.describe(e) + "。请稍后再试。")
                 }
-                apkUrl = foundUrl
-                apkName = foundName
-                verifiedFile = null
-                set("available")
-            } catch (_: Exception) {
-                // Offline, timeout, rate limit: do not disturb normal use.
-                if (status == "checking") set("checkFailed")
             }
+        }
+    }
+
+    private fun parseApi(body: String): ApiUpdate {
+        try {
+            val json = JSONObject(body)
+            if (json.optBoolean("draft", false) || json.optBoolean("prerelease", false)) {
+                return ApiUpdate("", emptyList(), ignored = true)
+            }
+            val assets = mutableListOf<UpdateAsset>()
+            val array = json.optJSONArray("assets")
+            if (array != null) {
+                for (i in 0 until array.length()) {
+                    val asset = array.getJSONObject(i)
+                    assets.add(UpdateAsset(asset.optString("name", ""), asset.optString("browser_download_url", "")))
+                }
+            }
+            return ApiUpdate(json.optString("tag_name", ""), assets)
+        } catch (_: Exception) {
+            throw UpdateCheckException("返回内容无法解析")
         }
     }
 
@@ -269,12 +244,7 @@ class UpdateManager(private val context: Context, private val onChanged: () -> U
         return sigs.map { md.digest(it.toByteArray()).joinToString("") { b -> "%02x".format(b) } }.toSet()
     }
 
-    private fun isAllowedUrl(url: String): Boolean = try {
-        val u = URL(url)
-        u.protocol == "https" && ALLOWED_HOSTS.any { u.host == it || u.host.endsWith(".$it") }
-    } catch (_: Exception) {
-        false
-    }
+    private fun isAllowedUrl(url: String): Boolean = UpdateChecker.isAllowedUrl(url)
 
     private fun open(url: String): HttpURLConnection {
         var current = url
@@ -301,15 +271,6 @@ class UpdateManager(private val context: Context, private val onChanged: () -> U
             }
         }
         throw IOException("too many redirects")
-    }
-
-    private fun httpGetText(url: String): String {
-        val conn = open(url)
-        try {
-            return conn.inputStream.bufferedReader().use { it.readText() }
-        } finally {
-            conn.disconnect()
-        }
     }
 
     private fun download(url: String, dest: File) {
