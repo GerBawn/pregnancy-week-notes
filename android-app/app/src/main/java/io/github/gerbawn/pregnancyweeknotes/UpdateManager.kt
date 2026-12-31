@@ -115,7 +115,8 @@ class UpdateManager(private val context: Context, private val onChanged: () -> U
                 val assets = json.optJSONArray("assets")
                 var foundUrl: String? = null
                 var foundName: String? = null
-                val expected = "pregnancy-week-notes-$version-debug.apk"
+                val expected = "pregnancy-week-notes-$version.apk"
+                val legacy = "pregnancy-week-notes-$version-debug.apk"
                 if (assets != null) {
                     for (i in 0 until assets.length()) {
                         val a = assets.getJSONObject(i)
@@ -130,7 +131,18 @@ class UpdateManager(private val context: Context, private val onChanged: () -> U
                         for (i in 0 until assets.length()) {
                             val a = assets.getJSONObject(i)
                             val name = a.optString("name", "")
-                            if (name.startsWith("pregnancy-week-notes-") && name.endsWith("-debug.apk")) {
+                            if (name == legacy) {
+                                foundUrl = a.optString("browser_download_url", "")
+                                foundName = name
+                                break
+                            }
+                        }
+                    }
+                    if (foundUrl == null) {
+                        for (i in 0 until assets.length()) {
+                            val a = assets.getJSONObject(i)
+                            val name = a.optString("name", "")
+                            if (name.startsWith("pregnancy-week-notes-") && name.endsWith(".apk")) {
                                 foundUrl = a.optString("browser_download_url", "")
                                 foundName = name
                                 break

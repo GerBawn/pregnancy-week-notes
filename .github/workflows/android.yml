@@ -1,4 +1,4 @@
-name: Android Debug APK
+name: Android Release APK
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   build:
-    name: Build debug APK
+    name: Build release APK
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -51,18 +51,18 @@ jobs:
           echo "PREGNANCY_KEY_ALIAS=pregnancy" >> "$GITHUB_ENV"
           echo "PREGNANCY_KEY_PASSWORD=$PREGNANCY_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
 
-      - name: Build debug APK
+      - name: Build release APK
         working-directory: android-app
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleRelease --no-daemon
 
-      - name: Upload debug APK
+      - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
-          name: pregnancy-week-notes-debug
+          name: pregnancy-week-notes-release
           path: |
-            android-app/app/build/outputs/apk/debug/app-debug.apk
+            android-app/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
       - name: Publish GitHub Release
@@ -71,9 +71,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="${GITHUB_REF_NAME#v}"
-          asset="pregnancy-week-notes-${version}-debug.apk"
-          cp android-app/app/build/outputs/apk/debug/app-debug.apk "$asset"
+          asset="pregnancy-week-notes-${version}.apk"
+          legacy="pregnancy-week-notes-${version}-debug.apk"
+          cp android-app/app/build/outputs/apk/release/app-release.apk "$asset"
+          cp "$asset" "$legacy"
           gh release create "$GITHUB_REF_NAME" \
             --title "孕周手记 ${version}" \
             --generate-notes \
-            "$asset"
+            "$asset" "$legacy"
