@@ -877,3 +877,24 @@ button, a, .navitem, .step, .segbtn, .toggle, .timechip, .iconbtn {
 #app.page-assistant .content.assistant{display:flex;flex-direction:column;padding-bottom:100px}
 #app.page-assistant .chatscroll{flex:1;min-height:0}
 #app.page-assistant .composer{margin:0 -16px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:rgba(242,243,246,.96);border-top:1px solid var(--hair);flex:none}
+
+/* assistant page and settings fields */
+.barrow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.barrow .lt{margin:0}
+.gear{color:var(--primary);font-size:16px;font-weight:650;padding:8px 2px}
+.bubble{max-width:84%;padding:10px 13px;border-radius:18px;font-size:16px;line-height:1.5;margin-top:10px}
+.bubble.me{margin-left:auto;background:var(--primary);color:#fff;border-bottom-right-radius:6px}
+.bubble.bot{margin-right:auto;background:#fff;border-bottom-left-radius:6px;box-shadow:0 1px 2px rgba(20,30,50,.04)}
+.bubble .btext{white-space:pre-wrap}
+.metarefs{margin-top:6px;font-size:13px;color:var(--primary-dark)}
+.composer{display:flex;align-items:center;gap:8px}
+.composer input[type="text"]{flex:1;height:44px;border:0;border-radius:22px;background:#fff;padding:0 16px;font:inherit;box-shadow:0 1px 2px rgba(20,30,50,.06)}
+.sendbtn{width:44px;height:44px;border-radius:22px;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+.sendbtn .icon{width:20px;height:20px;stroke:#fff}
+.frow.stacked{align-items:center}
+.frow input[type="password"]{flex:1;min-width:0;height:44px;border:0;border-radius:12px;background:#F6F7F9;padding:0 12px;font:inherit}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.chip{height:34px;padding:0 12px;border-radius:17px;background:var(--soft);color:var(--ink2);font-size:14px;font-weight:600}
+.chip.on{background:var(--primary-soft);color:var(--primary-dark)}
+.modelrow{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;padding:12px 0}
+.rowbtn{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;font-size:16px;font-weight:620}
