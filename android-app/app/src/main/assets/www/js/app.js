@@ -409,15 +409,17 @@ function symptomSourceCard(week) {
     '</section>';
 }
 
-function renderTodoList(todos, sourceRoute) {
+function renderTodoList(todos, from, week) {
   if (!todos || !todos.length) {
     return `<p class="empty">暂无该周说明</p>`;
   }
   return `<ul class="tl">${todos
     .map((t) => {
       const isAppt = Boolean(t.appointmentId);
-      const go = isAppt ? "edit-appointment" : sourceRoute;
-      const extra = isAppt ? ` data-id="${escapeHtml(t.appointmentId)}"` : "";
+      const go = isAppt ? "edit-appointment" : "sources-todo";
+      const extra = isAppt
+        ? ` data-id="${escapeHtml(t.appointmentId)}"`
+        : ` data-id="${escapeHtml(t.id ?? "")}" data-week="${week}" data-from="${from}"`;
       const summary = t.summary
         ? `<span class="tsum">${escapeHtml(t.summary)}</span>`
         : "";
@@ -525,7 +527,7 @@ function renderHome() {
         <span class="cl c-todo">${ICONS.todo}${todoLabel}</span>
         <span class="cr">${todos.length} 项</span>
       </div>
-      ${todos.length ? renderTodoList(todos, "sources-home") : '<p class="empty">暂无该周说明</p>'}
+      ${todos.length ? renderTodoList(todos, "home", week) : '<p class="empty">暂无该周说明</p>'}
     </section>
     ${changesCard}
     ${dietCard(week)}
@@ -613,7 +615,7 @@ function renderBrowse() {
         <span class="cl c-todo">${ICONS.todo}该周要做</span>
         <span class="cr">${todos.length} 项</span>
       </div>
-      ${todos.length ? renderTodoList(todos, "sources-other") : '<p class="empty">暂无该周说明</p>'}
+      ${todos.length ? renderTodoList(todos, "browse", week) : '<p class="empty">暂无该周说明</p>'}
     </section>
     ${changesCard}
     ${dietCard(week)}
@@ -1081,6 +1083,30 @@ function renderSourcesOther() {
   </main>`;
 }
 
+function renderSourcesTodo() {
+  const params = state.route.params || {};
+  const week = params.week;
+  const validWeek = Number.isInteger(week);
+  const fromBrowse = params.from === "browse";
+  const back = fromBrowse
+    ? topBack("browse", false, validWeek ? Math.max(0, Math.min(42, week)) : gestation().weeks)
+    : topBack("home");
+  const content = validWeek ? getWeekContent(week) : null;
+  const item = params.id
+    ? content?.todos?.find((t) => t.id === params.id && !t.appointmentId)
+    : null;
+  const body = item
+    ? `<article class="sitem"><h2>${escapeHtml(item.title)}</h2><p>${escapeHtml(item.sourceDetail)}</p>${sourceLinks(item)}</article>`
+    : '<p class="empty">未找到该事项的说明，请返回后重试。</p>';
+  return `
+  ${back}
+  <main class="content sources">
+    <h1 class="lt">来源与说明</h1>
+    <section class="card">${body}</section>
+    <p class="fine left">以上为一般健康提醒，不能替代医生诊断或医嘱。<br>具体安排请以医生建议为准。</p>
+  </main>`;
+}
+
 function renderSourcesUrgent() {
   return `
   ${topBack("urgent")}
@@ -1137,7 +1163,7 @@ function renderSymptomDetail() {
 
 function render() {
   const name = state.route.name;
-  const noNav = ["setup", "setup-edit", "urgent", "add-appointment", "edit-appointment", "sources-home", "sources-other", "sources-urgent", "symptom", "notes", "note-edit", "agent-settings", "model-picker"].includes(name);
+  const noNav = ["setup", "setup-edit", "urgent", "add-appointment", "edit-appointment", "sources-home", "sources-other", "sources-todo", "sources-urgent", "symptom", "notes", "note-edit", "agent-settings", "model-picker"].includes(name);
   const assistantLayout = name === "assistant";
   app.classList.toggle("page-assistant", assistantLayout);
   app.classList.toggle("page-no-nav", noNav);
@@ -1174,6 +1200,9 @@ function render() {
       break;
     case "sources-other":
       html = renderSourcesOther();
+      break;
+    case "sources-todo":
+      html = renderSourcesTodo();
       break;
     case "sources-urgent":
       html = renderSourcesUrgent();
@@ -1299,6 +1328,13 @@ function bind() {
     else if (go === "sources-other") {
       const w = t.getAttribute("data-week");
       navigate("sources-other", { week: w != null ? Number(w) : state.route.params.week });
+    } else if (go === "sources-todo") {
+      const w = t.getAttribute("data-week");
+      navigate("sources-todo", {
+        id: t.getAttribute("data-id"),
+        week: w != null && w !== "" ? Number(w) : null,
+        from: t.getAttribute("data-from"),
+      });
     } else if (go === "sources-urgent") navigate("sources-urgent", { ...state.route.params });
     else if (go === "symptom") {
       const id = t.getAttribute("data-id");
