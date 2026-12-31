@@ -192,7 +192,59 @@ function splitAppointments(now = today()) {
 }
 
 function todoIcon(kind) {
-  return kind === "clip" ? ICONS.ticonClip : ICONS.ticonCheck;
+  const map = {
+    check: ICONS.ticonCheck,
+    clip: ICONS.ticonClip,
+    appt: ICONS.ticonAppt,
+    scan: ICONS.ticonScan,
+    pill: ICONS.ticonPill,
+    book: ICONS.ticonBook,
+    move: ICONS.ticonMove,
+    vaccine: ICONS.ticonVaccine,
+    prepare: ICONS.ticonPrepare,
+  };
+  const color = {
+    check: "c-todo",
+    clip: "c-todo",
+    appt: "c-appt",
+    scan: "c-growth",
+    pill: "c-diet",
+    book: "c-week",
+    move: "c-baby",
+    vaccine: "c-mom",
+    prepare: "c-symptom",
+  }[kind] || "c-todo";
+  const svg = map[kind] || ICONS.ticonCheck;
+  return svg.replace('class="icon ticon"', 'class="icon ticon ' + color + '"');
+}
+
+function appointmentsForWeek(week) {
+  if (!state.setup || !state.setup.lmp) return [];
+  const range = weekDateRange(state.setup.lmp, week);
+  const start = formatYMD(range.start);
+  const end = formatYMD(range.end);
+  return [...state.appointments]
+    .filter((a) => a.date >= start && a.date <= end)
+    .sort((a, b) => a.date.localeCompare(b.date) || String(a.time || "").localeCompare(String(b.time || "")));
+}
+
+function todosForWeek(week) {
+  const content = getWeekContent(week);
+  const base = content?.todos ? [...content.todos] : [];
+  const appts = appointmentsForWeek(week).map((a) => {
+    const [y, m, d] = a.date.split("-").map(Number);
+    const dt = new Date(y, m - 1, d);
+    return {
+      id: "user-appt-" + a.id,
+      title: "已安排产检：" + formatCNDate(dt, { withYear: false }) + " " + (a.time || ""),
+      summary: a.note ? a.note : "你手动设置的产检时间",
+      icon: "appt",
+      appointmentId: a.id,
+      sourceDetail: "这是你在应用里手动设置的产检。改期或删除请打开这条。后面的产检不会自动顺延。",
+      sources: [],
+    };
+  });
+  return appts.concat(base);
 }
 
 
@@ -331,13 +383,19 @@ function renderTodoList(todos, sourceRoute) {
     return `<p class="empty">暂无该周说明</p>`;
   }
   return `<ul class="tl">${todos
-    .map(
-      (t) => `<li><a href="#" data-go="${sourceRoute}">
-      ${todoIcon(t.icon)}${""}
-      <span class="ttext">${escapeHtml(t.title)}</span>
+    .map((t) => {
+      const isAppt = Boolean(t.appointmentId);
+      const go = isAppt ? "edit-appointment" : sourceRoute;
+      const extra = isAppt ? ` data-id="${escapeHtml(t.appointmentId)}"` : "";
+      const summary = t.summary
+        ? `<span class="tsum">${escapeHtml(t.summary)}</span>`
+        : "";
+      return `<li><a href="#" data-go="${go}"${extra}>
+      ${todoIcon(t.icon)}
+      <span class="ttext"><span class="ttitle">${escapeHtml(t.title)}</span>${summary}</span>
       ${ICONS.chevRight}
-    </a></li>`
-    )
+    </a></li>`;
+    })
     .join("")}</ul>`;
 }
 
@@ -402,7 +460,7 @@ function renderHome() {
     </section>`;
   }
 
-  const todos = content?.todos || [];
+  const todos = todosForWeek(week);
   const todoLabel = "本周要做";
 
   return `
@@ -493,7 +551,7 @@ function renderBrowse() {
     </section>`;
   }
 
-  const todos = content?.todos || [];
+  const todos = todosForWeek(week);
 
   return `
   <main class="content home browse">

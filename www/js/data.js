@@ -1,5 +1,6 @@
 import { EXTRA_SOURCE_LINKS } from "./growth-diet.js";
 import { SYMPTOM_SOURCE_LINKS } from "./symptoms.js";
+import { getWeekTodos } from "./week-todos.js";
 /** Weekly content. Weeks 20 and 25 keep the confirmed design wording. Other weeks use checkable public sources. */
 
 export const SOURCE_LINKS = Object.assign({
@@ -1806,5 +1807,8 @@ export const URGENT_ITEMS = [
 ];
 
 export function getWeekContent(week) {
-  return WEEK_CONTENT[week] || null;
+  const base = WEEK_CONTENT[week];
+  if (!base) return null;
+  const todos = getWeekTodos(week);
+  return todos ? Object.assign({}, base, { todos }) : base;
 }

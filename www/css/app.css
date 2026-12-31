@@ -95,7 +95,9 @@ p,h1,h2,h3,li,span{line-break:strict}
 .tl{list-style:none;margin-top:6px}
 .tl li + li{border-top:1px solid var(--hair)}
 .tl a,.tl .trow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:11px 0}
-.tl .ttext{font-size:17px;font-weight:560;line-height:1.4}
+.tl .ttext{font-size:17px;font-weight:560;line-height:1.35;display:flex;flex-direction:column;gap:2px;min-width:0}
+.tl .ttitle{display:block}
+.tl .tsum{display:block;font-size:13px;font-weight:450;line-height:1.35;color:var(--muted);margin-top:1px}
 .tl .icon{width:16px;height:16px;color:var(--chev);stroke-width:2.4}
 
 /* note card */
@@ -825,3 +827,16 @@ button, a, .navitem, .step, .segbtn, .toggle, .timechip, .iconbtn {
   font-size:16px;
 }
 .updatecard .btn.text.upbtn{background:var(--primary-soft)}
+
+
+/* Todo row icon accents by type */
+.tl .ticon.c-todo{color:var(--c-todo)}
+.tl .ticon.c-appt{color:var(--c-appt)}
+.tl .ticon.c-growth{color:var(--c-growth)}
+.tl .ticon.c-diet{color:var(--c-diet)}
+.tl .ticon.c-week{color:var(--c-week)}
+.tl .ticon.c-baby{color:var(--c-baby)}
+.tl .ticon.c-mom{color:var(--c-mom)}
+.tl .ticon.c-symptom{color:var(--c-symptom)}
+.tl a{align-items:flex-start}
+.tl a .icon.chev, .tl a svg.icon:last-child{margin-top:12px;flex:none}
