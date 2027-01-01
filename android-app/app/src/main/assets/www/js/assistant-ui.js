@@ -190,7 +190,17 @@ export function renderAssistant(state) {
           </div>`;
         })
         .join("")
-    : `<div class="bubble bot"><div class="btext">你好。可以问本周要注意什么，或聊聊你最近记下的感受。我只会给出一般说明，不能替代医生。</div></div>`;
+    : `<div class="askempty">
+        <p class="hello">想问这一周的事，<br>或聊聊最近的感受。</p>
+        <p class="lead">会结合当前孕周和你的笔记来回答。</p>
+        <section class="card ask">
+          <div class="ch"><span class="cl">可以这样问</span></div>
+          <button type="button" class="q" data-action="ask-suggest" data-text="本周要注意什么"><span><span class="t">本周要注意什么</span><span class="s">按当前孕周说明</span></span><span class="chev">›</span></button>
+          <button type="button" class="q" data-action="ask-suggest" data-text="看看我最近的笔记"><span><span class="t">看看我最近的笔记</span><span class="s">结合你记下的感受</span></span><span class="chev">›</span></button>
+          <button type="button" class="q" data-action="ask-suggest" data-text="这周有哪些要做的事"><span><span class="t">这周有哪些要做的事</span><span class="s">对照本周要做</span></span><span class="chev">›</span></button>
+        </section>
+        <p class="note">只给出一般说明，不能替代医生。</p>
+      </div>`;
 
   const busy = state.chatBusy;
   return `

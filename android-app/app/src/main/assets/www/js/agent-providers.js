@@ -128,10 +128,7 @@ export async function fetchModels(agent) {
   const res = await httpRequest({
     method: "GET",
     url: conf.modelsUrl,
-    headers: {
-      Authorization: "Bearer " + key,
-      Accept: "application/json",
-    },
+    headers: authHeaders(key, {}, agent),
   });
   let payload;
   try {
@@ -151,13 +148,35 @@ export function findCachedModel(agent) {
   return list.find((m) => m.id === agent.modelId) || null;
 }
 
-function authHeaders(key, extra = {}) {
-  return {
+const OPENCODE_SESSION_KEY = "pregnancy-opencode-session";
+
+function openCodeSessionId() {
+  try {
+    let id = localStorage.getItem(OPENCODE_SESSION_KEY);
+    if (!id) {
+      id = (globalThis.crypto && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : "pwn-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+      localStorage.setItem(OPENCODE_SESSION_KEY, id);
+    }
+    return id;
+  } catch (_) {
+    return "pwn-session";
+  }
+}
+
+function authHeaders(key, extra = {}, agent = null) {
+  const headers = {
     Authorization: "Bearer " + key,
     "Content-Type": "application/json",
     Accept: "application/json",
     ...extra,
   };
+  if (agent?.provider === "opencode-go") {
+    headers["x-opencode-session"] = openCodeSessionId();
+    headers["User-Agent"] = "pregnancy-week-notes/1.8.2";
+  }
+  return headers;
 }
 
 function extractOpenAIMessage(payload) {
@@ -378,7 +397,7 @@ export async function chatCompletion({ agent, model, messages, tools = null, too
     const res = await httpRequest({
       method: "POST",
       url: model.baseUrl + "/messages",
-      headers: authHeaders(key, { "anthropic-version": "2023-06-01" }),
+      headers: authHeaders(key, { "anthropic-version": "2023-06-01" }, agent),
       body: JSON.stringify(body),
     });
     const payload = JSON.parse(res.body || "{}");
@@ -401,7 +420,7 @@ export async function chatCompletion({ agent, model, messages, tools = null, too
     const res = await httpRequest({
       method: "POST",
       url: model.baseUrl + "/responses",
-      headers: authHeaders(key),
+      headers: authHeaders(key, {}, agent),
       body: JSON.stringify(body),
     });
     const payload = JSON.parse(res.body || "{}");
@@ -424,7 +443,7 @@ export async function chatCompletion({ agent, model, messages, tools = null, too
   const res = await httpRequest({
     method: "POST",
     url: model.baseUrl + "/chat/completions",
-    headers: authHeaders(key),
+    headers: authHeaders(key, {}, agent),
     body: JSON.stringify(body),
   });
   const payload = JSON.parse(res.body || "{}");

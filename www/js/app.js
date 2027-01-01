@@ -1387,6 +1387,10 @@ function bind() {
       state.confirmDelete = false;
       persist();
       navigate("appointments");
+    } else if (action === "ask-suggest") {
+      const text = String(t.getAttribute("data-text") || "").trim();
+      if (!text || state.chatBusy) return;
+      sendChat(text);
     } else if (action === "check-update") {
       startUpdateCheck();
     } else if (action === "install-update") {
