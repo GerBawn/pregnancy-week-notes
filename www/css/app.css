@@ -870,7 +870,9 @@ button, a, .navitem, .step, .segbtn, .toggle, .timechip, .iconbtn {
 .addpic .icon{width:22px;height:22px}
 .btnrow{display:flex;gap:10px;margin:16px 4px 8px;flex-wrap:wrap}
 .btn{height:48px;padding:0 18px;border-radius:16px;background:var(--soft);font-weight:700}
-.btn.primary{background:var(--primary);color:#fff;flex:1}
+.btn.primary{background:var(--primary);color:#fff}
+.btnrow .btn{flex:1}
+.btn.fetchbtn{width:100%;margin-top:12px;height:48px;border-radius:16px}
 .btn.text{background:transparent}
 .btn.danger,.btn.text.danger{color:var(--warning)}
 .page-assistant #app,
@@ -898,3 +900,7 @@ button, a, .navitem, .step, .segbtn, .toggle, .timechip, .iconbtn {
 .chip.on{background:var(--primary-soft);color:var(--primary-dark)}
 .modelrow{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left;padding:12px 0}
 .rowbtn{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;font-size:16px;font-weight:620}
+
+.keyfield{display:flex;flex-direction:column;align-items:stretch;gap:8px;margin-top:14px}
+.keyfield .fk{font-size:14px;color:var(--muted);font-weight:600}
+.keyfield input[type="password"]{width:100%;height:48px;border:0;border-radius:14px;background:#F6F7F9;padding:0 14px;font:inherit;color:var(--ink);box-sizing:border-box}

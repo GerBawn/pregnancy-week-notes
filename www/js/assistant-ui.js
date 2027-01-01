@@ -226,10 +226,10 @@ export function renderAgentSettings(state) {
         <button type="button" class="segbtn ${provider === "openai" ? "on" : ""}" data-action="agent-provider" data-provider="openai">OpenAI</button>
         <button type="button" class="segbtn ${provider === "opencode-go" ? "on" : ""}" data-action="agent-provider" data-provider="opencode-go">OpenCode Go</button>
       </div>
-      <label class="frow stacked"><span class="fk">API key</span>
+      <label class="keyfield"><span class="fk">API key</span>
         <input type="password" name="agent-key" value="${escapeHtml(key || "")}" placeholder="只存在这台手机" autocomplete="off" />
       </label>
-      <button type="button" class="btn primary" data-action="fetch-models" ${state.modelsBusy ? "disabled" : ""}>${state.modelsBusy ? "拉取中…" : "拉取模型"}</button>
+      <button type="button" class="btn primary fetchbtn" data-action="fetch-models" ${state.modelsBusy ? "disabled" : ""}>${state.modelsBusy ? "拉取中…" : "拉取模型"}</button>
       ${state.modelsError ? `<p class="err">${escapeHtml(state.modelsError)}</p>` : ""}
       <p class="fine left">接口地址已内置。key 不会上传到我们的服务器。</p>
     </section>
@@ -254,7 +254,7 @@ export function renderAgentSettings(state) {
     }
     <section class="card">
       <div class="ch"><span class="cl">联网搜索</span><span class="tag">Tavily</span></div>
-      <label class="frow stacked"><span class="fk">Tavily API key</span>
+      <label class="keyfield"><span class="fk">Tavily API key</span>
         <input type="password" name="tavily-key" value="${escapeHtml(a.tavilyApiKey || "")}" placeholder="可选" autocomplete="off" />
       </label>
       <p class="fine left">不填也可以对话和生成本周提示，只是不能联网搜索。每月免费额度以 Tavily 当时的说明为准。</p>
