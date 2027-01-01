@@ -1268,6 +1268,9 @@ function bind() {
   app.addEventListener("click", (e) => {
     const t = e.target.closest("[data-go],[data-action]");
     if (!t) return;
+    // The chat composer is a form marked data-action="chat-send".
+    // A click on its send button matches that form, and preventDefault would cancel submit.
+    if (t.tagName === "FORM") return;
     e.preventDefault();
     const go = t.getAttribute("data-go");
     const action = t.getAttribute("data-action");
