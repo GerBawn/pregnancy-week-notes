@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.gerbawn.pregnancyweeknotes"
         minSdk = 26
         targetSdk = 34
-        versionCode = 8
-        versionName = "1.8.0"
+        versionCode = 9
+        versionName = "1.8.1"
     }
 
     val fixedKeystore = System.getenv("PREGNANCY_KEYSTORE")
