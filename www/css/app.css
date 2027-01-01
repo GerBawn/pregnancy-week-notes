@@ -919,10 +919,14 @@ button, a, .navitem, .step, .segbtn, .toggle, .timechip, .iconbtn {
   border-top: 0.5px solid rgba(0,0,0,.08);
 }
 .composer input[type="text"] {
+  flex: 1 1 auto;
+  width: auto;
+  max-width: none;
   height: 40px;
   border-radius: 6px;
   box-shadow: none;
   background: #fff;
+  text-align: left;
 }
 .sendbtn { width: 40px; height: 40px; border-radius: 6px; }
 .askempty .hello { margin: 18px 4px 0; font-size: 22px; line-height: 1.35; font-weight: 720; }
